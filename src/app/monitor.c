@@ -379,6 +379,8 @@ static bool run(const char *s)
 	return false;
 }
 
+#define MON_WHY_MAX 106u                 /* a refused command's reason, characters; a longer one is cut */
+
 static void feed(Link_t *k, bool bt, const uint8_t *in, int got)
 {
 	for (int i = 0; i < got; i++) {
@@ -392,8 +394,14 @@ static void feed(Link_t *k, bool bt, const uint8_t *in, int got)
 				s_why = 0;
 				ok = run(l);
 				if (!ok && s_why) {
-					char b[64];
-					put(put(b, "@err "), s_why);
+					/* as long as its writer made it (remset.c's longest is 90 characters): no further than the
+					 * buffer's end. tests/monitor_host.py checks that each one fits. */
+					char b[MON_WHY_MAX + 6u];
+					unsigned n = 5;
+					put(b, "@err ");
+					for (const char *p = s_why; *p && n < sizeof b - 1u; p++)
+						b[n++] = *p;
+					b[n] = 0;
 					MON_Line(b);
 				} else
 					MON_Line(ok ? "@ok" : DEBUGGING ? "@err ? (ping state screen pic r w rb bk bkdump key app events up set boot)"

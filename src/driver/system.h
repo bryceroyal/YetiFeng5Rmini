@@ -28,6 +28,9 @@ extern bool gSystemRest;
 void SYSTEM_DelayUs(uint32_t us);
 void SYSTEM_DelayMs(uint32_t ms);
 void SYSTEM_WaitUs(uint32_t us);   /* in real time on the crystal timer, whatever the CPU clock (not in the core) */
+/* SYSTEM_Raw counts spent waiting in SYSTEM_DelayUs (10 us or more), SYSTEM_WaitUs and SYSTEM_DelayMs, for the CPU
+ * figure (main.c): a wait is not work (not in the core). */
+extern uint32_t gSystemWaited;
 
 /* Clear the watchdog as the stock app does: p33_or(0x80, 0x40) through the mask ROM (docs/EMULATOR.md).
  * Harmless if the watchdog isn't running. */

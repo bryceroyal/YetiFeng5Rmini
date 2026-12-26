@@ -266,6 +266,7 @@ check:
 	$(PYTHON) tests/battery_full_host.py
 	$(PYTHON) tests/scan_candidate_host.py
 	$(PYTHON) tests/autosq_host.py
+	$(PYTHON) tests/monitor_host.py
 	$(PYTHON) tests/scanskip_host.py
 	$(PYTHON) tools/mkassets.py --check
 	$(PYTHON) tools/mkapi.py --check

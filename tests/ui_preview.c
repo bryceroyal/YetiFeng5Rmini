@@ -136,8 +136,56 @@ static void side(UiSide_t *s, uint32_t f, const char *label, int tone_kind, cons
 	s->meter = -1;
 }
 
+/* The meters paint only the bars whose color changed: a walk of made-up levels and states, on two sides and on one,
+ * each step drawn by changes and checked against a full redraw. */
+static int meter_walk(void)
+{
+	static uint16_t keep[LCD_HEIGHT][LCD_WIDTH];
+	uint32_t rng = 20261223u;
+
+	for (int lay = 0; lay < 2; lay++) {
+		UiMain_t v;
+
+		memset(&v, 0, sizeof v);
+		side(&v.side[0], 14652000u, "", UI_TONE_NONE, "");
+		side(&v.side[1], 44600625u, "CH-003 PMR3", UI_TONE_CTCSS, "88.5");
+		v.battery = 3;
+		v.bottom_color = COLOR_DIM;
+		v.single = lay == 1;
+		UI_MainDraw(&v, true);
+		for (int step = 0; step < 3000; step++) {
+#define RND(n) (((rng = rng * 1103515245u + 12345u) >> 16) % (unsigned)(n))
+			UiSide_t *u = &v.side[RND(4) ? v.active : v.active ^ 1u];
+			switch (RND(8)) {
+			case 0: u->state = (uint8_t)RND(3); break;
+			case 1: v.mic = (uint8_t)(RND(4) ? 1u + RND(UI_MIC_SEGS + 1) : 0u); break;
+			case 2: strcpy(v.bottom, RND(2) ? "TX 0:12" : "TX 1:02:33"); break;
+			case 3: if (!RND(6)) v.active ^= 1u; break;
+			case 4: strcpy(u->since, RND(3) ? "" : "2M"); break;
+			default: u->meter = (int8_t)((int)RND(UI_METER_BARS + 2) - 1); break;
+			}
+#undef RND
+			UI_MainDraw(&v, false);
+			memcpy(keep, fb, sizeof fb);
+			memset(fb, 0xAA, sizeof fb);
+			UI_MainDraw(&v, true);
+			for (int y = 0; y < LCD_HEIGHT; y++)
+				for (int x = 0; x < LCD_WIDTH; x++)
+					if (keep[y][x] != fb[y][x]) {
+						printf("FAIL: %s side(s), step %d of the meter walk: drawn by changes differs from a full redraw at x %d y %d\n",
+						       lay ? "one" : "two", step, x, y);
+						return 1;
+					}
+		}
+	}
+	printf("meters drawn by changes: as a full redraw\n");
+	return 0;
+}
+
 int main(int argc, char **argv)
 {
+	if (meter_walk())
+		return 1;
 	gUiStatus.battery = 3;                   /* the apps' bars: battery icon, F on in the FM radio */
 	const char *dir = argc > 1 ? argv[1] : ".";
 	char path[512];

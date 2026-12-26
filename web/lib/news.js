@@ -2,6 +2,7 @@
 // the radio, at most 60 characters (the radio shows 21 a row). Newest first. at: UTC, when it was written; it counts as
 // new for a radio whose build is older than that and a version that is newer. The apps' own are in appinfo.js (news).
 export const SYSTEM_NEWS = [
+  { at: '2026-12-23T06:00:00Z', text: 'POWER OFF on a VFO is kept when the radio is switched off' },
   { at: '2026-12-23T05:00:00Z', text: 'SQUELCH AUTO, after 9: follows the noise of each channel' },
   { at: '2026-12-21T20:00:00Z', text: 'Compact scan display; SHOW AS: NAME, CH #, FREQ, NAME + FREQ' },
   { at: '2026-12-20T08:00:00Z', text: 'Single-line names and NAME + FREQ with built-in fonts' },

@@ -164,6 +164,11 @@ Apps in the external flash (1.0.8). Keep the last cable-installable file at hand
 - [ ] Main screen: keys, the signal bars, TX and a call show at once (what is shown is now worked out every 20 ms, not every 2)
 - [ ] Send a power-on picture from the page while the radio is in use: the picture is whole, and channels and settings are as before (one 4 KB buffer is shared now)
 - [ ] SQUELCH AUTO is kept over a restart, on a VFO and on a channel; levels 0-9 as before
+- [ ] POWER OFF (receive only) set on a VFO: still OFF after the radio is switched off and on, PTT does not transmit; HIGH or LOW again afterwards, kept too
+- [ ] VFO frequencies and settings are kept over a restart as before (a save now gets past a slot left half written)
+- [ ] The squelch, the carrier tone check, dual watch and MONITOR as before (the chip's squelch is read once every 10 ms, not on every question)
+- [ ] The signal meter and the microphone meter move as before, with no bars left over when receiving changes to sending
+- [ ] TASK MANAGER: CPU is lower than before (time spent waiting for a chip is no longer counted as work)
 - [ ] Squelch tag at the right of each side's tags (SQ3), none in the top bar; with two different tones it is only the digit; the DW tag sits by the F
 - [ ] Scan: skip a channel while scanning
 - [ ] Scan from / scan to in the menu

@@ -6,7 +6,7 @@
 
 int main(void)
 {
-	uint32_t last, now, t0, busy = 0, from;
+	uint32_t last, now, t0, w0, busy = 0, waited = 0, from;
 
 	TASKS_PaintStack();
 	SYSTEM_TimeInit();
@@ -15,12 +15,21 @@ int main(void)
 	from = SYSTEM_Raw();
 	for (;;) {
 		t0 = SYSTEM_Raw();
+		w0 = gSystemWaited;
 		APP_Tick();
-		busy += SYSTEM_Raw() - t0;
+		{       /* the waits for the chips to settle are not work (driver/system.h, gSystemWaited) */
+			uint32_t d = SYSTEM_Raw() - t0, w = gSystemWaited - w0;
+			if (w > d)
+				w = d;
+			busy += d - w;
+			waited += w;
+		}
 		if (SYSTEM_Raw() - from >= SYSTEM_TicksPerSec()) {   /* once a second: how busy that was */
-			gCpuLoad = (uint8_t)(busy / ((SYSTEM_Raw() - from) / 100u + 1u));
+			uint32_t per = (SYSTEM_Raw() - from) / 100u + 1u;
+			gCpuLoad = (uint8_t)(busy / per > 100u ? 100u : busy / per);
+			gCpuWait = (uint8_t)(waited / per > 100u ? 100u : waited / per);
 			from = SYSTEM_Raw();
-			busy = 0;
+			busy = waited = 0;
 		}
 		/* An APP_RF real-time session keeps the 2 ms loop, whatever the sleep state says. */
 		SYSTEM_WaitUntil(last + (RF_SessionActive() || !gSystemRest ? APP_TICK_MIN_MS : SYSTEM_REST_MS));

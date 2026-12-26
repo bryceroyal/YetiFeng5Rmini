@@ -125,7 +125,10 @@ static void draw_status(const UiMain_t *v, bool full)
 /* ------------------------------------------------------------------------------------------- side panels */
 static uint8_t panel_y(uint8_t side) { return (uint8_t)(PANEL_Y0 + side * (PANEL_H + PANEL_GAP)); }
 
-static void draw_meter(uint8_t y, int8_t lit, uint8_t state)
+/* was, was_state: the meter on the screen in that place; -1 = none, or not known: every bar */
+static uint16_t meter_color(int i, int lit, uint8_t state) { return i >= lit ? COLOR_FAINT : state == UI_STATE_TX ? COLOR_TX : COLOR_RX; }
+
+static void draw_meter(uint8_t y, int8_t lit, uint8_t state, int8_t was, uint8_t was_state)
 {
 	if (lit < 0) {
 		ST7735S_FillRect(104, y, 22, 9, COLOR_BG);
@@ -133,7 +136,9 @@ static void draw_meter(uint8_t y, int8_t lit, uint8_t state)
 	}
 	for (int i = 0; i < UI_METER_BARS; i++) {
 		uint8_t h = (uint8_t)(3 + i), x = (uint8_t)(105 + 3 * i);
-		uint16_t c = i < lit ? (state == UI_STATE_TX ? COLOR_TX : COLOR_RX) : COLOR_FAINT;
+		uint16_t c = meter_color(i, lit, state);
+		if (was >= 0 && c == meter_color(i, was, was_state))
+			continue;
 		if (h < 9)
 			ST7735S_FillRect(x, y, 2, (uint8_t)(9 - h), COLOR_BG);
 		ST7735S_FillRect(x, (uint8_t)(y + 9 - h), 2, h, c);
@@ -406,7 +411,7 @@ static void draw_side(const UiMain_t *v, uint8_t n, bool full)
 			            s->state == UI_STATE_TX ? COLOR_TX : COLOR_RX, COLOR_BG);
 	}
 	if (!a && (changed || s->meter != o->meter || s->state != o->state))
-		draw_meter((uint8_t)(y + 1), s->meter, s->state);
+		draw_meter((uint8_t)(y + 1), s->meter, s->state, changed ? -1 : o->meter, o->state);
 
 	bool text_changed = (active && s_scroll_changed) || full || typed != typing || active != was || s->freq != o->freq
 	                    || differ(s->big, o->big) || s->state != o->state || s->rx_only != o->rx_only || layout_changed;
@@ -523,11 +528,14 @@ static uint8_t mic_x(const char *text)
 	return (uint8_t)(6u * n + (LCD_WIDTH - 6u * n - MIC_SEGS * 3u) / 2u);
 }
 
-static void draw_mic(int8_t lit, uint8_t x0)
+static uint16_t mic_color(int i, int lit) { return i >= lit ? COLOR_FAINT : i * 6 >= MIC_SEGS * 5 ? COLOR_TX : i * 3 >= MIC_SEGS * 2 ? COLOR_WARN : COLOR_RX; }
+
+static void draw_mic(int8_t lit, int8_t was, uint8_t x0)     /* was: as in draw_meter */
 {
 	for (int i = 0; i < MIC_SEGS; i++) {
-		uint16_t c = i >= lit ? COLOR_FAINT : i * 6 >= MIC_SEGS * 5 ? COLOR_TX : i * 3 >= MIC_SEGS * 2 ? COLOR_WARN : COLOR_RX;
-		ST7735S_FillRect((uint8_t)(x0 + 3 * i), BOTTOM_Y + 2, 2, 7, c);
+		uint16_t c = mic_color(i, lit);
+		if (was < 0 || c != mic_color(i, was))
+			ST7735S_FillRect((uint8_t)(x0 + 3 * i), BOTTOM_Y + 2, 2, 7, c);
 	}
 }
 
@@ -569,7 +577,7 @@ void UI_MainDraw(const UiMain_t *v, bool full)
 	if (text)
 		UI_PrintPadded(v->bottom, 0, BOTTOM_Y + 2, v->bottom_color, COLOR_BG, 21);
 	if (v->mic && (text || v->mic != s_shown.mic))
-		draw_mic((int8_t)(v->mic - 1), mic_x(v->bottom));
+		draw_mic((int8_t)(v->mic - 1), text ? -1 : (int8_t)(s_shown.mic - 1), mic_x(v->bottom));
 	else if (!v->mic && s_shown.mic && !text)
 		ST7735S_FillRect(mic_x(s_shown.bottom), BOTTOM_Y + 2, MIC_SEGS * 3, 7, COLOR_BG);
 	s_shown = *v;
