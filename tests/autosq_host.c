@@ -1,6 +1,7 @@
 /* PC test of radio/autosq.c (tests/autosq_host.py): the floor learned from noise, a station never learned, a steady weak
  * carrier learned after AUTOSQ_HOLD_MS, the floors kept by frequency, the fast scan's looks. */
 #include <stdio.h>
+#include <stdlib.h>
 #include "radio/autosq.h"
 
 static int fails;
@@ -27,7 +28,7 @@ static void run(int ms, int dbm, int noise, bool tone)
 		(void)AUTOSQ_Sample((uint16_t)r, (uint8_t)n, 50, chip, tone);
 	}
 }
-static void tune(uint32_t f, uint8_t band) { AUTOSQ_Tune(f, false, band); chip = false; count = 0; }
+static void tune(uint32_t f, uint8_t band) { AUTOSQ_Tune(f, false, band, false); chip = false; count = 0; }
 
 int main(void)
 {
@@ -103,7 +104,7 @@ int main(void)
 	run(8000, -40, 75, false);
 	CHECK(O() == 200, "never asks for more than -60 dBm: %d", O());
 
-	for (uint32_t i = 0; i < 300; i++) {  /* more frequencies than places */
+	for (uint32_t i = 0; i < 2500; i++) {  /* more frequencies than places */
 		tune(43000000 + i * 1250, 1);
 		run(250, -115, 61, false);
 	}
@@ -111,20 +112,179 @@ int main(void)
 	tune(U1, 1);
 	CHECK(near(O(), RAW(-109), 4), "a forgotten one starts from the band's noise: %d", O());
 
+	/* every channel the radio can keep, each with its own floor and look: none forgotten, none mixed up */
+	for (unsigned list = 0; list < 20; list++) {
+		static uint32_t f[999];
+		unsigned lost = 0, looks = 0;
+
+		AUTOSQ_Init();
+		for (unsigned i = 0; i < 999; i++) {
+			bool again;
+			do {                             /* 2.5 kHz steps at random, 5 kHz ones in a row, or 12.5 kHz ones */
+				f[i] = list < 10 ? 13600000u + (uint32_t)rand() % 15000u * 250u + (rand() & 1 ? 26400000u : 0)
+				     : (list & 1 ? 14400000u : 45000000u + list * 1000u) + i * (list & 1 ? 500u : 1250u);
+				again = false;
+				for (unsigned k = 0; k < i; k++)
+					again |= f[k] == f[i];
+			} while (again);
+		}
+		for (unsigned i = 0; i < 999; i++) {
+			AUTOSQ_Channel((uint16_t)i, f[i]);
+			tune(f[i], 1);
+			run(250, -120 + (int)(i * 7u % 50u), 61, false);
+			AUTOSQ_LookWas(f[i], false, (uint16_t)(40u + i * 11u % 160u), false);
+		}
+		tune(U1, 1);
+		for (unsigned i = 0; i < 999; i++) {
+			AUTOSQ_Channel((uint16_t)i, f[i]);
+			tune(f[i], 1);
+			lost += !near(O(), RAW(-120 + (int)(i * 7u % 50u)) + 12, 3);
+			looks += AUTOSQ_Look(f[i], false, (uint16_t)(40u + i * 11u % 160u)) != 0;
+		}
+		CHECK(!lost && !looks, "999 channels, list %u: %u floors and %u looks lost", list, lost, looks);
+	}
+	/* the channel's number says whose it is */
+	AUTOSQ_Init();
+	AUTOSQ_Channel(16, U2);                /* a weak carrier learned on channel 17 is known on 25, the same frequency */
+	tune(U2, 1);
+	run(45000, -107, 45, false);
+	CHECK(!chip, "channel 17: learned");
+	tune(U1, 1);
+	run(500, -115, 61, false);
+	AUTOSQ_Channel(24, U2);
+	tune(U2, 1);
+	run(5000, -107, 45, false);
+	CHECK(!chip, "channel 25: known at once");
+	AUTOSQ_Channel(30, U2);                /* with a receive tone: the weak carrier may be its own talker */
+	AUTOSQ_Tune(U2, false, 1, true);
+	chip = false;
+	count = 0;
+	run(2000, -107, 45, true);
+	CHECK(chip, "channel 31 with a tone: not closed by what another channel learned");
+	tune(U1, 1);
+	run(500, -115, 61, false);
+	AUTOSQ_Forget(24);
+	AUTOSQ_Channel(24, V1);                /* written anew with another frequency */
+	tune(V1, 0);
+	CHECK(O() == 100, "channel 25 anew: nothing of the old one, %d", O());
+	run(3000, -78, 75, false);
+	AUTOSQ_Channel(998, U1);
+	tune(U1, 1);
+	run(500, -115, 61, false);
+	AUTOSQ_Channel(999, U1);               /* no such channel: nothing happens */
+	AUTOSQ_Forget(999);
+	for (int i = 0; i < 40; i++) {         /* two sides taking turns, one of them a VFO */
+		tune(V1, 0);
+		CHECK(near(O(), RAW(-72), 3), "side A, turn %d: %d", i, O());
+		run(100, -78, 75, false);
+		tune(43512500, 1);
+		run(100, -115, 61, false);
+		CHECK(near(O(), RAW(-109), 3), "side B, turn %d: %d", i, O());
+	}
+	AUTOSQ_Init();                         /* and what it learns stays there */
+	AUTOSQ_Channel(30, U2);
+	AUTOSQ_Tune(U2, false, 1, true);
+	chip = false;
+	count = 0;
+	run(45000, -107, 45, false);
+	CHECK(!chip, "a weak one without our tone is learned");
+	tune(U1, 1);
+	run(500, -115, 61, false);
+	AUTOSQ_Channel(31, U2);
+	tune(U2, 1);
+	run(2000, -107, 45, false);
+	CHECK(chip, "but not for the other channels");
+	AUTOSQ_Init();
+	AUTOSQ_Channel(24, V1);
+	AUTOSQ_Channel(998, U1);
+	/* the levels follow slow changes, though less than a step of them is kept at a time */
+	AUTOSQ_LookWas(V1, false, 100, false);
+	for (int i = 0; i < 400; i++)
+		CHECK(AUTOSQ_Look(V1, false, (uint16_t)(100 + i / 5 + jitter(1))) == 0, "a look that drifts up, %d", i);
+	for (int i = 0; i < 400; i++)
+		(void)AUTOSQ_Look(V1, false, (uint16_t)(180 - i / 5 + jitter(1)));
+	CHECK(AUTOSQ_Look(V1, false, 114) == 1, "and down again");
+	AUTOSQ_LookReal();
+	for (int i = 0; i < 300; i++) {
+		tune(V1, 0);
+		run(90, -84, 75, false);
+		tune(U1, 1);
+		run(50, -115, 61, false);
+	}
+	tune(V1, 0);
+	CHECK(near(O(), RAW(-78), 3), "the floor follows over short visits: %d", O());
+
+	AUTOSQ_Init();                         /* narrow and wide are two */
+	tune(U1, 1);
+	run(250, -115, 61, false);
+	AUTOSQ_Tune(U1, true, 1, false);
+	run(250, -100, 61, false);
+	tune(U1, 1);
+	CHECK(near(O(), RAW(-109), 3), "wide after narrow: %d", O());
+
 	/* looks */
 	AUTOSQ_Init();
-	CHECK(AUTOSQ_Look(U1, 70) < 0, "never looked at");
-	AUTOSQ_LookWas(U1, 70, false);
-	AUTOSQ_LookWas(V1, 140, false);
+	AUTOSQ_Channel(0, U1);
+	AUTOSQ_Channel(1, U2);
+	AUTOSQ_Channel(2, V1);
+	CHECK(AUTOSQ_Look(U1, false, 70) < 0, "never looked at");
+	AUTOSQ_LookWas(U1, false, 70, false);
+	AUTOSQ_LookWas(V1, false, 140, false);
 	for (int i = 0; i < 50; i++)
-		CHECK(!AUTOSQ_Look(U1, (uint16_t)(70 + jitter(3))) && !AUTOSQ_Look(V1, (uint16_t)(140 + jitter(3))), "noise is no hit");
-	CHECK(AUTOSQ_Look(U1, 82) == 1, "6 dB over its own noise is");
+		CHECK(!AUTOSQ_Look(U1, false, (uint16_t)(70 + jitter(3))) && !AUTOSQ_Look(V1, false, (uint16_t)(140 + jitter(3))), "noise is no hit");
+	CHECK(AUTOSQ_Look(U1, false, 82) == 1, "6 dB over its own noise is");
 	AUTOSQ_LookReal();
-	CHECK(AUTOSQ_Look(U1, 82) == 1, "and again while it is there");
-	CHECK(AUTOSQ_Look(U1, 82) == 0, "one the squelch never opened on is not");
-	CHECK(AUTOSQ_Look(U2, 400) < 0, "another one is not known");
-	AUTOSQ_LookWas(U2, 400, false);
-	CHECK(AUTOSQ_Look(U2, 255) == 0, "over 255 is held at 255");
+	CHECK(AUTOSQ_Look(U1, false, 82) == 1, "and again while it is there");
+	CHECK(AUTOSQ_Look(U1, false, 82) == 0, "one the squelch never opened on is not");
+	CHECK(AUTOSQ_Look(U2, false, 400) < 0, "another one is not known");
+	AUTOSQ_LookWas(U2, false, 400, false);
+	CHECK(AUTOSQ_Look(U2, false, 225) == 0, "over -51 dBm is held there");
+
+	/* the second look */
+	CHECK(AUTOSQ_Look(V1, false, 160) == 1 && !AUTOSQ_LookAgain(V1, false, 141), "a jump that is gone at the second look is no signal");
+	CHECK(AUTOSQ_Look(V1, false, 143) == 0 && AUTOSQ_Look(V1, false, 152) == 1, "and has not raised the level");
+	CHECK(AUTOSQ_LookAgain(V1, false, 153), "still there: a signal");
+	AUTOSQ_LookReal();
+	CHECK(AUTOSQ_Look(V1, false, 152) == 1, "whose level is not learned");
+
+	/* a VFO scan, 144-148 MHz in 5 kHz steps: 801 of them, noise that slopes by 10 dB, and three of them different: a
+	 * weak carrier that never opens the squelch, one that did for 30 s, and a call */
+	for (unsigned seed = 0; seed < 10; seed++) {
+		unsigned slow = 0, stops = 0, held = 0, calls = 0, kept = 0;
+
+		srand(seed);
+		AUTOSQ_Init();
+		tune(14600500, 0);
+		run(45000, -107, 45, false);
+		CHECK(!chip, "a carrier learned in the VFO");
+		for (unsigned pass = 0; pass < 40; pass++)
+			for (uint32_t f = 14400000; f <= 14800000; f += 500) {
+				int n = 100 + (int)((f - 14400000u) / 20000u), over = f == 14523500u ? 30 : f == 14600500u ? 24 : f == 14712000u && pass % 10 == 5 ? 20 : 0;
+				int look = AUTOSQ_Look(f, false, (uint16_t)(n + over + jitter(2)));
+
+				if (look < 0) {
+					slow++;
+					AUTOSQ_LookWas(f, false, (uint16_t)n, false);
+				} else if (look && AUTOSQ_LookAgain(f, false, (uint16_t)(n + over + jitter(2)))) {
+					stops += !over;
+					held += over && f != 14712000u;
+					if (f == 14712000u) {
+						calls++;
+						AUTOSQ_LookReal();
+					}
+					if (f == 14600500u) {
+						tune(f, 0);
+						kept += O() >= RAW(-107) + 8;
+						tune(U1, 1);
+					}
+				}
+			}
+		CHECK(slow <= 40, "VFO scan: %u slow looks in 32040", slow);
+		CHECK(!stops, "VFO scan: %u stops on noise", stops);
+		CHECK(held <= 8, "VFO scan: %u stops on the two carriers in 40 passes", held);
+		CHECK(calls == 4, "VFO scan: %u of 4 calls", calls);
+		CHECK(kept, "VFO scan: the carrier learned is still known");
+	}
 
 	printf(fails ? "autosq_host: %d FAILED\n" : "autosq_host: all passed\n", fails);
 	return fails != 0;

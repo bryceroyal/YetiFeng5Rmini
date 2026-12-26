@@ -59,6 +59,10 @@ bool CHANNEL_Filled(uint16_t n);
 int  CHANNEL_Next(int n, int dir);
 /* Encode ch into a record; bytes we don't model come from old (if it is a filled record), else 0. */
 void CHANNEL_Encode(uint8_t rec[CHANNEL_SIZE], const Channel_t *ch, const uint8_t old[CHANNEL_SIZE]);
+/* The one 4 KB sector buffer, for STORE_Put and for programming (app/program.c). Programming keeps a changed sector in it
+ * between two pieces of a picture: STORE_Put first calls gStoreSecFlush (0: nothing kept), which writes that and lets go. */
+extern uint8_t gStoreSec[4096];
+extern int   (*gStoreSecFlush)(void);
 #define STORE_LO 0xA800u                 /* our part of the external flash's block at 0xA000 (STORE_Put) */
 #define STORE_HI 0xB000u
 #if SETTINGS_ENABLE_SAVE

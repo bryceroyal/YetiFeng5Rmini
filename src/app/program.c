@@ -119,7 +119,7 @@ static uint8_t  s_link;              /* the link the current session came over; 
 static uint8_t  s_window[16];        /* the last 16 bytes from the cable, for the hello */
 static uint8_t  s_in[4 + 0x80];
 static uint32_t s_in_n;
-static uint8_t  s_sec[SECTOR];
+_Static_assert(sizeof gStoreSec == SECTOR, "the sector buffer");   /* shared: store/channels.h */
 static int32_t  s_sec_addr = -1;
 static bool     s_sec_dirty, s_failed, s_written;
 #if CHANNEL_NAMES16
@@ -257,7 +257,7 @@ static int flush(void)
 #if SETTINGS_ENABLE_SAVE
 		r = EXTFLASH_Erase4K((uint32_t)s_sec_addr);
 		if (!r)
-			r = EXTFLASH_Program((uint32_t)s_sec_addr, s_sec, SECTOR);
+			r = EXTFLASH_Program((uint32_t)s_sec_addr, gStoreSec, SECTOR);
 		s_written = true;
 #else
 		r = -1;                           /* built without saving (features.mk): nothing is written */
@@ -270,6 +270,14 @@ static int flush(void)
 }
 
 #if SETTINGS_ENABLE_SAVE
+static int lend(void)                    /* gStoreSecFlush: STORE_Put needs the buffer */
+{
+	int r = flush();
+
+	s_sec_addr = -1;
+	return r;
+}
+
 static int load_sector(uint32_t addr)
 {
 	uint32_t a = addr & ~(SECTOR - 1u);
@@ -278,7 +286,8 @@ static int load_sector(uint32_t addr)
 		return 0;
 	if (flush())
 		return -1;
-	EXTFLASH_Read(a, s_sec, SECTOR);
+	gStoreSecFlush = lend;
+	EXTFLASH_Read(a, gStoreSec, SECTOR);
 	s_sec_addr = (int32_t)a;
 	return 0;
 }
@@ -307,7 +316,7 @@ static void read_block(uint32_t a, uint8_t *d, uint32_t n)
 	if (in_place(a, n)) {
 		if (s_sec_addr >= 0 && (a & ~(SECTOR - 1u)) == (uint32_t)s_sec_addr && ((a + n - 1u) & ~(SECTOR - 1u)) == (uint32_t)s_sec_addr)
 			for (i = 0; i < n; i++)
-				d[i] = s_sec[(a & (SECTOR - 1u)) + i];
+				d[i] = gStoreSec[(a & (SECTOR - 1u)) + i];
 		else
 			EXTFLASH_Read(a, d, n);
 		return;
@@ -355,13 +364,13 @@ static bool write_block(uint32_t a, const uint8_t *d, uint32_t n)
 			if (load_sector(a))
 				return false;
 			for (uint32_t i = 0; i < SECTOR; i++)
-				s_sec[i] = 0xFF;
+				gStoreSec[i] = 0xFF;
 			s_sec_dirty = true;
 		}
 		for (uint32_t i = 0; i < n; i++) {
 			if (load_sector(a + i))
 				return false;
-			uint8_t *p = &s_sec[(a + i) & (SECTOR - 1u)];
+			uint8_t *p = &gStoreSec[(a + i) & (SECTOR - 1u)];
 			if (*p != d[i]) {
 #if CHANNEL_NAMES16
 				uint32_t slot = (a + i) / CHANNEL_SIZE, off = (a + i) % CHANNEL_SIZE;
@@ -416,7 +425,7 @@ static bool write_picture(uint32_t off, const uint8_t *d, uint32_t n)
 	for (uint32_t i = 0; i < n; i++) {
 		if (load_sector(PIC_ADDR + off + i))
 			return false;
-		uint8_t *p = &s_sec[(PIC_ADDR + off + i) & (SECTOR - 1u)];
+		uint8_t *p = &gStoreSec[(PIC_ADDR + off + i) & (SECTOR - 1u)];
 		if (*p != d[i]) {
 			*p = d[i];
 			s_sec_dirty = true;
@@ -473,7 +482,7 @@ static bool write_font(unsigned slot, uint32_t off, const uint8_t *d, uint32_t n
 	for (uint32_t i = 0; i < n; i++) {
 		if (load_sector(base + i))
 			return false;
-		uint8_t *p = &s_sec[(base + i) & (SECTOR - 1u)];
+		uint8_t *p = &gStoreSec[(base + i) & (SECTOR - 1u)];
 		if (*p != d[i]) {
 			*p = d[i];
 			s_sec_dirty = true;
@@ -505,7 +514,7 @@ bool PROGRAM_FontBlank(unsigned slot)
 	base = font_at(slot) - EXTFLASH_FONT_LO;
 	if (load_sector(font_at(slot)))
 		return false;
-	p = &s_sec[base];
+	p = &gStoreSec[base];
 	for (uint32_t i = 0; i < UFONT_SLOT_SIZE; i++)
 		if (p[i] != 0xFFu) {
 			p[i] = 0xFFu;

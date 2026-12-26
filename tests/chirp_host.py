@@ -311,6 +311,11 @@ def run(drv, link, names16=False):
                   full_name(number) == long_names[number][:12], repr(full_name(number)))
         check('unrelated suffix survives restore', full_name(1) == long_names[1])
     stop.set()
+    if names16:
+        time.sleep(.1)                                   # the radio's loop has ended
+        ctypes.memset(ctypes.addressof(flash) + 0xC0000, 0xFF, 0x1000)
+        got = lib.test_lend()
+        check('a picture half sent and a record saved share the buffer', got == 0, got)
     return ['%s: %s' % (link, f) for f in fails]
 
 

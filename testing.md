@@ -157,6 +157,12 @@ Apps in the external flash (1.0.8). Keep the last cable-installable file at hand
   - NRF hardware V1.0, one radio (2026-12-22): a VHF channel and some GMRS channels stay closed with no signal, the weather station on 162.550 opens it, and scanning opens quickly on real traffic. Weak voice is not judged yet: the scan shows no signal level
 - [ ] SQUELCH AUTO: a steady weak carrier closes after about 30 s and stays closed when coming back to it; a station over it opens
 - [ ] SQUELCH AUTO: channel scan stops on real signals and passes the steady carriers; dual watch as with a level
+- [ ] Fast scan with SQUELCH AUTO: faster than before (about 7 ms a channel, was 11), fewer stops on nothing, and weak calls still stop it
+- [ ] SQUELCH AUTO with a long scan list (over 100 channels): after a few passes it stops on nothing no more often than with 50 channels
+- [ ] SQUELCH AUTO: a VFO scan over a whole band: as fast as a channel scan, no repeated stops on noise, stops on calls
+- [ ] SQUELCH AUTO: a new channel list written over the cable; the channels start fresh and are learned again
+- [ ] Main screen: keys, the signal bars, TX and a call show at once (what is shown is now worked out every 20 ms, not every 2)
+- [ ] Send a power-on picture from the page while the radio is in use: the picture is whole, and channels and settings are as before (one 4 KB buffer is shared now)
 - [ ] SQUELCH AUTO is kept over a restart, on a VFO and on a channel; levels 0-9 as before
 - [ ] Squelch tag at the right of each side's tags (SQ3), none in the top bar; with two different tones it is only the digit; the DW tag sits by the F
 - [ ] Scan: skip a channel while scanning

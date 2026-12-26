@@ -191,10 +191,14 @@ void CHANNEL_Encode(uint8_t rec[CHANNEL_SIZE], const Channel_t *ch, const uint8_
 	}
 }
 
+uint8_t gStoreSec[4096];
+int (*gStoreSecFlush)(void);
+
 #if SETTINGS_ENABLE_SAVE
 /* One 4 KB sector holds 128 records. A record that only clears bits (an empty slot being filled) is programmed in
  * place; anything else reads the sector, erases it and writes it back, then reads the record back to check. */
-static uint8_t s_sec[4096];
+/* the buffer for a write here: what programming (app/program.c) still has in it is written first */
+static int sec_take(void) { return gStoreSecFlush ? gStoreSecFlush() : 0; }
 
 int STORE_Put(uint32_t a, const uint8_t rec[CHANNEL_SIZE])
 {
@@ -217,10 +221,12 @@ int STORE_Put(uint32_t a, const uint8_t rec[CHANNEL_SIZE])
 		if (EXTFLASH_Program(a, rec, CHANNEL_SIZE))
 			return -1;
 	} else {
-		EXTFLASH_Read(base, s_sec, sizeof s_sec);
+		if (sec_take())
+			return -1;
+		EXTFLASH_Read(base, gStoreSec, sizeof gStoreSec);
 		for (i = 0; i < CHANNEL_SIZE; i++)
-			s_sec[a - base + i] = rec[i];
-		if (EXTFLASH_Erase4K(base) || EXTFLASH_Program(base, s_sec, sizeof s_sec))
+			gStoreSec[a - base + i] = rec[i];
+		if (EXTFLASH_Erase4K(base) || EXTFLASH_Program(base, gStoreSec, sizeof gStoreSec))
 			return -1;
 	}
 	EXTFLASH_Read(a, back, sizeof back);

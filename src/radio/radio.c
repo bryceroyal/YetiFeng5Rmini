@@ -278,7 +278,7 @@ void RADIO_Apply(void)
 	BK4819_RxOn();
 	BK4819_DtmfRxOn();
 	if (gVfo.squelch == SQUELCH_AUTO)
-		AUTOSQ_Tune(gVfo.freq, gVfo.narrow || RADIO_IsAm(), (uint8_t)band_of(gVfo.freq));
+		AUTOSQ_Tune(gVfo.freq, gVfo.narrow || RADIO_IsAm(), (uint8_t)band_of(gVfo.freq), gVfo.rx_tone != 0);
 	squelch_levels();
 	s_state = RADIO_RX;
 	audio(gVfo.squelch == 0 || s_monitor);
@@ -394,7 +394,9 @@ void RADIO_ProbeBegin(void)
 
 static bool     s_listen;                      /* RADIO_ProbeListen: parked with the audio on */
 
-uint16_t RADIO_ProbeRssi(uint32_t f, uint16_t settle_us)
+/* settled: also wait for the glitch count (REG_63) to fall under 200. The chip renews it every 10 ms, so after a retune
+ * that is about 10 ms in all (measured, NRF V1.0). */
+static uint16_t probe_rssi(uint32_t f, uint16_t settle_us, bool settled)
 {
 	Band_t b = band_of(f);
 
@@ -411,11 +413,13 @@ uint16_t RADIO_ProbeRssi(uint32_t f, uint16_t settle_us)
 	BK4819_RxOn();
 	s_rx_asleep = false;
 	SYSTEM_WaitUs(settle_us);            /* real time: the loop delay ran 4x short at 160 MHz (no signal, 2026-12) */
-	for (unsigned guard = 50; guard && (BK4819_ReadRegister(0x63) & 0xFFu) >= 200u; guard--)
+	for (unsigned guard = settled ? 50u : 0u; guard && (BK4819_ReadRegister(0x63) & 0xFFu) >= 200u; guard--)
 		SYSTEM_DelayUs(1);
 	(void)BK4819_GetRSSI();
 	return BK4819_GetRSSI();
 }
+
+uint16_t RADIO_ProbeRssi(uint32_t f, uint16_t settle_us) { return probe_rssi(f, settle_us, true); }
 
 /* Parked on f to hear it (Sean, 2026-11-24: a station tuned on the spectrum was never heard, as the sweep keeps the
  * audio off). Wide filter, sub-audio off, the audio path opened as RADIO_Monitor does; AM in the airband when the
@@ -659,24 +663,29 @@ bool RADIO_ProbeWatch(void)
  * before it read, unless it is far over the open level anyway. */
 #define HIT_OVER_NOISE 8u                 /* 4 dB */
 #define HIT_SURE       24u                /* 12 dB over the open level */
+#define LOOK_US        5200u              /* AUTO's look */
 static uint16_t s_hit_noise;              /* the average of the looks lately, 8ths; 0 = none yet */
 
 bool RADIO_ProbeHit(void)
 {
 	uint8_t o, c;
-	uint16_t r, noise = s_hit_noise / 8u;
+	uint16_t r, early = 0, noise = s_hit_noise / 8u;
 
+	/* AUTO: against what this frequency read at the same moment before. After 5.2 ms a station is within 3 dB of its
+	 * level and noise still 7 to 10 dB under it. A hit is looked at once more: noise alone jumps over the 4 dB often. */
+	bool narrow = gVfo.narrow || RADIO_IsAm();
+	if (gVfo.squelch == SQUELCH_AUTO) {
+		early = probe_rssi(gVfo.freq, LOOK_US, false);
+		int look = AUTOSQ_Look(gVfo.freq, narrow, early);
+		if (look >= 0)
+			return look > 0 && AUTOSQ_LookAgain(gVfo.freq, narrow, probe_rssi(gVfo.freq, LOOK_US, false));
+	}
 	look_levels(&o, &c);
 	r = RADIO_ProbeRssi(gVfo.freq, 3200);
 	s_hit_noise = s_hit_noise ? (uint16_t)(s_hit_noise - noise + r) : (uint16_t)(r * 8u);
-	if (gVfo.squelch == SQUELCH_AUTO) {  /* against what this frequency read before, once it is known */
-		int look = AUTOSQ_Look(gVfo.freq, r);
-		if (look >= 0)
-			return look > 0;
-	}
 	bool hit = r + 4u >= o && (!noise || r >= noise + HIT_OVER_NOISE || r >= o + HIT_SURE);
 	if (gVfo.squelch == SQUELCH_AUTO)
-		AUTOSQ_LookWas(gVfo.freq, r, hit);
+		AUTOSQ_LookWas(gVfo.freq, narrow, early, hit);
 	return hit;
 }
 

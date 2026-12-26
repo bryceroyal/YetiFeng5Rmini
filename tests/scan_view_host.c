@@ -108,5 +108,7 @@ int main(void) {
     SCAN_Stop(); assert(main_draw_due()); SCAN_Start(-1, SCAN_RESUME_CARRIER, 10);
     s_view.scan = false; assert(main_draw_due()); s_view.scan = true;
     s_redraw = true; assert(main_draw_due()); s_redraw = false; now += 100; assert(main_draw_due());
+    SCAN_Stop(); assert(main_draw_due()); now += 19; assert(!main_draw_due()); now++; assert(main_draw_due());   /* no scan: every 20 ms */
+    now++; state = RADIO_RX_OPEN; assert(main_draw_due()); assert(!main_draw_due()); state = RADIO_RX; assert(main_draw_due());   /* a signal at once */
     puts("scan view: list/reference parity, zone fallback, skip expiry, 999 slots, VFO, no extra hot-path flash, cadence and immediate RX passed");
 }

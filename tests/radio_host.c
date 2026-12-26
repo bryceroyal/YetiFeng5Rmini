@@ -42,7 +42,8 @@ static int gain_db(uint16_t r)           /* as the chip's gain bits are describe
 	return S[r >> 8 & 3] + L[r >> 5 & 7] + M[r >> 3 & 3] + P[r & 7] + 7;
 }
 static int level(void) { return rssi + 2 * gain_db(regs[0x13]); }
-uint16_t BK4819_GetRSSI(void) { return front ? (uint16_t)(level() < 0 ? 0 : level() > 511 ? 511 : level()) : rssi; }
+static int jump;                         /* so many readings are 20 dB up, and then no more */
+uint16_t BK4819_GetRSSI(void) { if (jump) { jump--; return (uint16_t)(rssi + 40); } return front ? (uint16_t)(level() < 0 ? 0 : level() > 511 ? 511 : level()) : rssi; }
 uint16_t BK4819_GetVoiceLevel(void) { return 0; }
 static uint16_t reg78;
 /* the chip's squelch as REG_0C bit 1: opens at REG_78's high byte, closes below its low byte */
@@ -82,11 +83,13 @@ void BK4819_RxOn(void) { reg30 = 0xBFF1; }
 void BK4819_Sleep(void) { reg30 = 0; }
 void SYSTEM_DelayUs(uint32_t us) { (void)us; }
 void SYSTEM_WaitUs(uint32_t us) { (void)us; }
+static int glitch_reads;
 uint16_t BK4819_ReadRegister(uint8_t r)
 {
 	if (r == BK4819_REG_33) return reg33;
 	if (r == BK4819_REG_36) return reg36;
-	return r == 0x63 ? 0 : (uint16_t)(regs[r & 127] | (r == BK4819_REG_0C ? 1u << 9 : 0));   /* the PLL locks */
+	if (r == 0x63) { glitch_reads++; return 0; }
+	return (uint16_t)(regs[r & 127] | (r == BK4819_REG_0C ? 1u << 9 : 0));   /* the PLL locks */
 }
 void BK4819_TxOn(void) { reg30 = 0xC1FE; }
 void BK4819_TxPrepare(bool pulse_cal)
@@ -1306,6 +1309,25 @@ int main(void)
 		for (int i = 0; i < 300; i++)
 			RADIO_Tick();
 		CHECK(reg78 == before, "a level is never changed by what is heard");
+
+		/* the fast scan's looks */
+		RADIO_ProbeBegin();
+		rssi = 60;
+		gVfo.freq = 43100000u;
+		glitch_reads = 0;
+		gVfo.squelch = 3;
+		(void)RADIO_ProbeHit();
+		CHECK(glitch_reads == 1, "a level's look waits for the glitch count as ever: %d", glitch_reads);
+		gVfo.squelch = SQUELCH_AUTO;
+		CHECK(!RADIO_ProbeHit() && glitch_reads == 2, "AUTO's first look at a frequency too: %d", glitch_reads);
+		for (int i = 0; i < 20; i++)
+			CHECK(!RADIO_ProbeHit(), "AUTO: noise is no hit");
+		CHECK(glitch_reads == 2, "the later ones do not: %d", glitch_reads);
+		jump = 2;
+		CHECK(!RADIO_ProbeHit() && !jump, "AUTO: one reading that jumps is no hit");
+		rssi = 80;
+		CHECK(RADIO_ProbeHit(), "AUTO: a signal there at both looks is");
+		RADIO_ProbeEnd();
 		gVfo.squelch = 3;
 		regs[0x4E] = was4e;
 		regs[0x4F] = was4f;

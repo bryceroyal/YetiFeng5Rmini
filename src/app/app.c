@@ -1020,11 +1020,16 @@ static void main_view(UiMain_t *v)
 static bool main_draw_due(void)
 {
 	static uint16_t drawn_at;
+	static uint8_t drawn;
 	uint16_t now = (uint16_t)SYSTEM_Ms();
 	bool scanning = SCAN_Active() && !SCAN_Holding() && RADIO_State() != RADIO_RX_OPEN && RADIO_State() != RADIO_TX;
 	bool was = s_view.scan && !s_view.scan_hold && s_view.side[s_view.active].state == UI_STATE_IDLE;
-	if (scanning && was && !s_redraw && (uint16_t)(now - drawn_at) < 100u)
+	/* working out what to show took 40 % of an idle tick, 500 times a second: every 20 ms, but a signal, transmitting or
+	 * the scan's start, stop and pause at once */
+	uint8_t what = (uint8_t)((unsigned)RADIO_State() | (SCAN_Active() ? 0x40u : 0u) | (SCAN_Holding() ? 0x80u : 0u));
+	if (!s_redraw && what == drawn && (uint16_t)(now - drawn_at) < (scanning && was ? 100u : 20u))
 		return false;
+	drawn = what;
 	drawn_at = now;
 	return true;
 }
@@ -1744,6 +1749,7 @@ static int channel_write(int n)
 	c.mod = (uint8_t)gVfo.mod;
 	c.step = gVfo.step;
 	c.squelch = gVfo.squelch;
+	AUTOSQ_Forget((uint16_t)n);
 	return CHANNEL_Save((uint16_t)n, &c);
 }
 
@@ -2164,6 +2170,7 @@ static void freq_step(int dir)
 }
 
 /* Show channel slot n (0-based): its frequencies, tones, power and width go into the VFO. */
+_Static_assert(AUTOSQ_CHANNELS == CHANNEL_COUNT, "a noise floor for each channel");
 /* channel n into gVfo, the receiver not tuned yet */
 static bool channel_set(int n)
 {
@@ -2194,6 +2201,7 @@ static bool channel_set(int n)
 	const Vfo_t *own = s_vfo_kept[s_active] ? &s_vfo_keep[s_active] : &gVfo;
 	gVfo.step = ch.has_ext && ch.step < RADIO_StepCount ? ch.step : own->step;
 	gVfo.squelch = ch.has_ext && ch.squelch <= SQUELCH_AUTO ? ch.squelch : own->squelch;
+	AUTOSQ_Channel((uint16_t)n, ch.rx);
 	return true;
 }
 
@@ -2217,6 +2225,7 @@ static bool memory_put(uint16_t n, const Channel_t *ch)
 	} else if (CHANNEL_Delete(n) != 0) {
 		return false;
 	}
+	AUTOSQ_Forget(n);
 	if (s_mr && s_ch == (int)n) {
 		int next = ch ? (int)n : CHANNEL_Next(s_ch, +1);
 
@@ -2390,7 +2399,7 @@ static void scan_range_set(bool low, uint32_t mhz)
 }
 
 /* Fast scanning (ENABLE_FAST_SCAN; the idea is OneOfEleven's on the UV-K5, Sean, 2026-11-28): the frequencies are
- * only looked at for their level (RADIO_Probe*, about 4 ms each, SWEEP_N a tick) until one reaches the squelch's
+ * only looked at for their level (RADIO_Probe*, about 11 ms each, less with SQUELCH AUTO, SWEEP_N a tick) until one reaches the squelch's
  * level; there the receiver is set up in full and the squelch and tone decide as ever. The channels with the scan
  * flag are noted once when the scan starts, so the empty ones cost nothing. */
 #ifndef FAST_SCAN
@@ -5761,7 +5770,8 @@ void APP_Tick(void)
 		if (p == PROGRAM_IDLE)
 			MON_PUMP();
 		if (p == PROGRAM_DONE_WRITTEN) {
-			start_from_stock();          /* new channels and settings */
+			AUTOSQ_Init();               /* new channels and settings */
+			start_from_stock();
 			if (s_mr && SCAN_Active()) scan_map();
 		}
 		if (p != PROGRAM_IDLE) {

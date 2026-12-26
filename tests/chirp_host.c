@@ -169,8 +169,39 @@ EXPORT int test_seed(void)
 	return SETTINGS_SaveSettings() || SETTINGS_SaveVfoRaw(rec);
 }
 
-#if CHANNEL_NAMES16 && defined(CHIRP_LONG_TEST)
+#include "app/program.h"
 #include "store/channels.h"
+#ifndef CHIRP_LONG_TEST                 /* channels.c is not linked in */
+uint8_t gStoreSec[4096];
+int (*gStoreSecFlush)(void);
+#else
+/* a picture half sent keeps a changed sector in the shared buffer; a record saved then must lose nothing of either */
+EXPORT int test_lend(void)
+{
+	uint8_t piece[128], rec[32], back[128];
+	uint32_t bad = 0;
+
+	memset(piece, 0x3C, sizeof piece);
+	memset(rec, 0x5A, sizeof rec);
+	if (!PROGRAM_PictureWrite(256, piece, sizeof piece) || STORE_Put(STORE_LO + 64u, rec))
+		return 1;
+	memset(rec, 0xA5, sizeof rec);       /* not only cleared bits: through the buffer */
+	if (STORE_Put(STORE_LO + 64u, rec) || !PROGRAM_PictureWrite(384, piece, sizeof piece) || !PROGRAM_PictureEnd())
+		return 2;
+	for (uint32_t off = 256; off < 512; off += 128) {
+		EXTFLASH_Read(EXTFLASH_PIC_LO + off, back, 128);
+		bad += memcmp(back, piece, 128) != 0;
+	}
+	EXTFLASH_Read(STORE_LO + 64u, back, 32);
+	bad += memcmp(back, rec, 32) != 0;
+	EXTFLASH_Read(EXTFLASH_PIC_LO, back, 128);
+	for (unsigned i = 0; i < 128; i++)
+		bad += back[i] != 0xFF;
+	return bad ? 3 : 0;
+}
+#endif
+
+#if CHANNEL_NAMES16 && defined(CHIRP_LONG_TEST)
 EXPORT int test_long_seed(uint16_t slot, uint32_t rx, const char *name)
 {
 	Channel_t ch = { .rx = rx, .tx = rx, .scan = true };

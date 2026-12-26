@@ -36,6 +36,8 @@
 #include "ui/userfont.h"
 
 uint32_t gAppsUptimeMs;                  /* the clock theme.c's write gap reads */
+uint8_t gStoreSec[4096];                 /* store/channels.c's, which is not in this test */
+int (*gStoreSecFlush)(void);
 
 static int fails;
 

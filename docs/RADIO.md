@@ -44,8 +44,16 @@ closes 3 dB under that; the chip's own noise and glitch limits still have to agr
 while the chip's noise reading (`REG_65`) says no signal is there, from 40 ms after tuning. A weak carrier that never
 stops (within 12 dB of the band's noise, 30 s without our receive tone) becomes a part of it, so it no longer holds the
 squelch open; the cost is that a talker that weak is cut off after 30 s without a pause. Stronger signals are never
-learned. The last 96 frequencies are kept in RAM and learned again after a restart. Fast scan compares each look with
-earlier looks at the same frequency. The chip's delays are shorter too (13 ms to open, 40 ms to close); levels 0-9 are as
+learned. What is learned is kept in RAM until the radio is switched off, 16 bits for each of the 999 channels: the floor
+in 1 dB steps (6 bits), the scan's look (7) and how long a carrier was heard (3). Each value is rounded up or down by
+chance, so changes smaller than a step still add up over many visits. 64 more places are for VFO frequencies, and for
+the weak carriers learned, which so apply to every channel on that frequency without a receive tone (with one, the
+carrier may be another group's call). A VFO scan passes more
+frequencies than that: each is compared with the ones just before it, within 1 MHz, and only one that turned out
+different gets a place. Reading new channels from the cable
+clears it all. Fast scan compares each look, 5.2 ms
+after tuning, with earlier looks at the same frequency; one that is 4 dB over them is looked at once more before the scan
+stops. The first look at a frequency, and every look with a level, waits for the glitch count as before (about 11 ms). The chip's delays are shorter too (13 ms to open, 40 ms to close); levels 0-9 are as
 before. It is stored as 10 (`0xAA` in a VFO record, 10 in a channel's byte 18); firmware from before it uses the side's
 stored level instead. The numbers are from one NRF radio of hardware V1.0 (RE-NOTES); not tried on NRFB.
 

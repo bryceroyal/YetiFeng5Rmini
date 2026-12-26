@@ -791,7 +791,8 @@ delays while it is on).
 on a steady carrier): `REG_78` (RSSI) and `REG_4F` (noise) act as named. The glitch limit for opening is the low byte of
 `REG_4D`; the low byte of `REG_4E` made no difference. `REG_4E` bits 13-11 are the delay before opening, about 5 ms a
 step (code 5: 30 ms), bits 10-9 the one before closing, about 20 ms a step from 20 (code 3: 80 ms). After tuning, the
-RSSI settles in 6 ms on a strong carrier and up to 33 ms on noise, the noise reading (`REG_65`) in 12 to 36 ms. The
+glitch count (`REG_63`) reads 255 for the first 10 ms, as the chip renews it every 10 ms; the RSSI settles in 6 ms on a
+strong carrier and up to 33 ms on noise (5.6 ms after tuning: 3 dB and 7 to 10 dB under its final level), the noise reading (`REG_65`) in 12 to 36 ms. The
 noise floor was about −115 dBm on UHF, and on a VHF channel −86 dBm with the programming cable in,
 −95 with its far end unplugged and −105 without it, so squelch on VHF is best judged without the cable.
 

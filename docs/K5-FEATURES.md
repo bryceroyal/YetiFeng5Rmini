@@ -49,7 +49,7 @@ this radio (reason given). ROADMAP rows in brackets.
 | 2.2 | Respond on the channel that opened, or always TX on the main VFO | todo | |
 | 2.3 | 24 named scan lists + ALL + MIX, chosen while scanning (`00`-`25`) | partial | one scan flag per channel (stock); lists need room in our channel bytes |
 | 2.4 | Long-press MENU while scanning excludes the channel; up to 64 frequency exclusions | have | scan stopped on a signal: `0` skips it (any channel, 16 frequencies), `1` takes all back; until power-off. PC-checked only |
-| 2.5 | Fast scan, about 150 frequencies per second | have | `ENABLE_FAST_SCAN`: about 4 ms a step until a level is heard; PC-checked only |
+| 2.5 | Fast scan, about 150 frequencies per second | have | `ENABLE_FAST_SCAN`: about 11 ms a step until a level is heard (measured from a radio's status line, 2026-12-22); with SQUELCH AUTO about 7 is expected, not measured yet |
 | 2.6 | Scan display: progress, RSSI, CTCSS/DCS heard | partial | SCAN icon and frequency; the rest todo |
 | 2.7 | Scan resume modes (`SetScn`, `ScnRev`) | have | TIME, CARRIER, SEARCH (stock setting) |
 | 2.8 | Scan state restored at start-up | todo | |
