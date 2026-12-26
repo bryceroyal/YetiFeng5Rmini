@@ -17,6 +17,7 @@
 #include "board.h"
 #include "driver/bk4819.h"
 #include "driver/io.h"
+#include "variant.h"
 
 /* REG_13 as the init leaves it, which AM FIX puts back when it is left: NRF V0.27's, NRFB stock V0.04's */
 #ifdef KIND_NRFB
@@ -172,7 +173,8 @@ static int fails;
 
 static void at(uint32_t f) { gVfo.freq = f; RADIO_Apply(); }
 static uint32_t rxband_f, rxband_n;
-void BK4819_RxBand(uint32_t f) { rxband_f = f; rxband_n++; }
+static bool real_band;                   /* REG_4F by band as the kind has it */
+void BK4819_RxBand(uint32_t f) { rxband_f = f; rxband_n++; if (real_band) VARIANT_RxBand(BK4819_WriteRegister, f); }
 static void ticks(int n) { while (n--) RADIO_Tick(); }
 
 /* A made-up calibration with the shape of a real one (no radio's own data is kept in the repo). */
@@ -1324,6 +1326,8 @@ int main(void)
 		CALIB_Squelch(gVfo.freq, 3, &o, &c);
 		CHECK(reg78 == (uint16_t)(o << 8 | c) && regs[0x4E] == 0x6F08, "level 3 as ever: %04X %04X", reg78, regs[0x4E]);
 		regs[0x4F] = 0x3732;
+		uint16_t was4d = regs[0x4D];
+		regs[0x4D] = 0xA020;
 		gVfo.squelch = SQUELCH_AUTO;
 		RADIO_Apply();
 		CHECK(regs[0x4E] == 0x5308, "AUTO: opens after 13 ms, closes after 40: %04X", regs[0x4E]);
@@ -1411,6 +1415,60 @@ int main(void)
 		for (int i = 0; i < 300; i++)
 			RADIO_Tick();
 		CHECK(reg78 == before, "a level is never changed by what is heard");
+
+#ifdef KIND_NRFB
+		/* NRFB: its noise limits by band, AUTO's own on VHF only, and believed 30 ms after a retune */
+		real_band = true;
+		regs[0x4D] = 0xA015;
+		gVfo.squelch = SQUELCH_AUTO;
+		at(46256250u);
+		RADIO_Apply();
+		CHECK(regs[0x4F] == 0x2928, "NRFB AUTO on UHF: the kind's limits: %04X", regs[0x4F]);
+		at(12150000u);
+		RADIO_Apply();
+		CHECK(regs[0x4F] == 0x2F2E, "NRFB AUTO on the airband too: %04X", regs[0x4F]);
+		at(15500000u);
+		RADIO_Apply();
+		CHECK(regs[0x4F] == 0x3732, "NRFB AUTO on VHF: 50 and 55: %04X", regs[0x4F]);
+		noise = true;
+		rssi = 90;
+		regs[0x65] = 64;
+		glitch = 90;
+		for (int i = 0; i < 300; i++)
+			RADIO_Tick();
+		rssi = 130;
+		regs[0x65] = 46;
+		glitch = 20;
+		RADIO_Apply();
+		int steps = 0;
+		while (!RADIO_Carrier() && steps < 20) {
+			RADIO_Tick();
+			steps++;
+		}
+		CHECK(steps == 5, "NRFB AUTO on VHF: 30 ms after the retune, then 20: %d", steps);
+		regs[0x65] = 64;
+		glitch = 90;
+		rssi = 90;
+		for (int i = 0; i < 40; i++)
+			RADIO_Tick();
+		CHECK(RADIO_State() == RADIO_RX && !RADIO_Carrier(), "NRFB AUTO: closed");
+		regs[0x65] = 46;
+		rssi = 130;
+		glitch = 21;
+		for (int i = 0; i < 40; i++)
+			RADIO_Tick();
+		CHECK(!RADIO_Carrier(), "NRFB AUTO: its own glitch limit, 21");
+		gVfo.squelch = 5;
+		RADIO_Apply();
+		CHECK(regs[0x4F] == 0x2827, "NRFB, a level on VHF: stock's limits: %04X", regs[0x4F]);
+		real_band = false;
+		noise = false;
+		glitch = 0;
+		regs[0x65] = 61;
+		rssi = 90;
+		at(46256250u);
+#endif
+		regs[0x4D] = was4d;
 
 		/* the fast scan's looks */
 		RADIO_ProbeBegin();

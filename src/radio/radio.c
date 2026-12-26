@@ -76,11 +76,13 @@ static uint8_t  s_settle;      /* 10 ms steps the squelch isn't believed for: th
 static uint8_t  s_sq_seen;
 static bool     s_own;         /* AUTO's own squelch, beside the chip's (auto_own) */
 static uint8_t  s_own_n;
+static uint8_t  s_own_wait;    /* steps after a retune it does not judge yet, where the noise limit was raised */
 static void sq_forget(void)    /* the receiver moved, or its receive path is off: nothing known about the squelch */
 {
 	s_sq_seen = 0;
 	s_own = false;
 	s_own_n = 0;
+	s_own_wait = 3;
 }
 
 /* no receive path: stock's idle mode of the same switch (sub_01E41382): PC7 high and GPIO5 set, so neither of the
@@ -745,7 +747,8 @@ void RADIO_Init(void)
  * sub_01E4E408). Thresholds: the radio's own (store/calib.h), else level 1 opens at about -122 dBm, each level 5 dB
  * more, 3 dB hysteresis. An RSSI compare in software (the first receiver build) opened only for a blink on a radio
  * (2026-11-21), so the RSSI is now read only for the bar. */
-static uint8_t s_auto_open, s_auto_noise, s_auto_noise_c;   /* AUTO: REG_78's open level as written, REG_4F's limits */
+static uint8_t s_auto_open, s_auto_noise, s_auto_noise_c, s_auto_glitch;   /* AUTO: REG_78's open level as written, REG_4F's limits, REG_4D's */
+static bool    s_auto_raised;                /* the noise limits are AUTO's, not the kind's */
 
 static void squelch_levels(void)
 {
@@ -763,6 +766,15 @@ static void squelch_levels(void)
 	BK4819_WriteRegister(BK4819_REG_78, (uint16_t)(o << 8 | c));
 	BK4819_RxBand(gVfo.freq);            /* REG_4F by band (stock V0.04 writes it with REG_78; NRF none) */
 	s_auto_open = o;
+	/* NRFB's stock noise limits on VHF (40 to open) cut up strong voice: police 12 dB over the noise read 45 in the narrow
+	 * filter and was open 5 % of the time. Its chip (0x4829) keeps to REG_4F as written, and 50 and 55 opened on all of
+	 * it and never on noise. Not on UHF: noise alone reads 47 there, on VHF 58 to 66 (one radio, 2026-12-23). */
+	s_auto_raised = false;
+	if (gVfo.squelch == SQUELCH_AUTO && band_of(gVfo.freq) == BAND_VHF && (BK4819_ReadRegister(BK4819_REG_4F) & 0x7Fu) < 50u) {
+		BK4819_WriteRegister(BK4819_REG_4F, 55u << 8 | 50u);
+		s_auto_raised = true;
+	}
+	s_auto_glitch = (uint8_t)BK4819_ReadRegister(0x4D);
 	{
 		uint16_t n = BK4819_ReadRegister(BK4819_REG_4F);
 		s_auto_noise = n & 0x7Fu;
@@ -790,7 +802,6 @@ static void auto_fast(bool on)
  * voice read 29 in the wide filter and 45 in the narrow one, 12 dB over the open level, and was cut up or never heard.
  * So AUTO also opens by the same limits as written: level, noise and glitches for 20 ms; and closes when the level or
  * the noise has been past its close limit for 40 ms. In 442 recorded traces of noise it never opened. */
-#define OWN_GLITCH 32u                   /* REG_4D's low byte, as the chip is set up */
 static bool auto_own(uint8_t noise)
 {
 	uint8_t o = s_auto_open, c = (uint8_t)(o - 6u);
@@ -798,10 +809,15 @@ static bool auto_own(uint8_t noise)
 
 	if (s_demod != D_FM)                 /* the noise reading is an FM one */
 		return s_own = false;
+	if (s_own_wait) {                    /* on a 0x4829, noise reads as low as 46 for 20 to 40 ms after a retune */
+		s_own_wait--;
+		if (s_auto_raised)
+			return false;
+	}
 	if (s_own)
 		on = s_rssi >= c && noise < s_auto_noise_c;
 	else
-		on = s_rssi >= o && noise < s_auto_noise && (BK4819_ReadRegister(0x63) & 0xFFu) < OWN_GLITCH;
+		on = s_rssi >= o && noise < s_auto_noise && (BK4819_ReadRegister(0x63) & 0xFFu) < s_auto_glitch;
 	if (on == s_own)
 		s_own_n = 0;
 	else if (++s_own_n >= (s_own ? 4u : 2u)) {

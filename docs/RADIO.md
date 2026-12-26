@@ -57,7 +57,9 @@ clears it all. Fast scan compares each look, 5.2 ms
 after tuning, with earlier looks at the same frequency; one that is 4 dB over them is looked at once more before the scan
 stops. The first look at a frequency, and every look with a level, waits for the glitch count as before (about 11 ms). The chip's delays are shorter too (13 ms to open, 40 ms to close); levels 0-9 are as
 before. It is stored as 10 (`0xAA` in a VFO record, 10 in a channel's byte 18); firmware from before it uses the side's
-stored level instead. The numbers are from one NRF radio of hardware V1.0 (RE-NOTES); not tried on NRFB.
+stored level instead. The numbers are from one NRF radio of hardware V1.0 (RE-NOTES). On NRFB, AUTO raises the noise
+limits on VHF (136-200 MHz) to 50 and 55, as NRF has them: the stock 40 cut up strong voice. Its own decision
+then waits 30 ms after a retune. UHF and the airband keep the stock limits, and so do levels 0-9.
 
 Broadcast FM in the VFO (with `ENABLE_APP_FM`): tune the VFO into 87.5–108 MHz and it switches to the **WFM**
 bandwidth and plays the station through the MCU's own FM receiver, without opening FM RADIO; tune out of 64–108 MHz

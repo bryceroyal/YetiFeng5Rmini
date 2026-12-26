@@ -803,6 +803,13 @@ opened at once through the wide one (noise 23). On UHF it opened up to about 48.
 wide / narrow: noise 29 / 45 and open 87 % / 0 % of the time on one VHF channel, 21 / 39 and 87 % / 12 % on a second, 17 / 24 and
 98 % / 97 % on a third. What the condition is in the chip is not known.
 
+**NRFB with the 0x4829 chip, the same measurements** (one radio, V0.05, 2026-12-23): no such condition, `REG_4F` counts as
+written up to 127. With the stock VHF limits (`0x2827`) calls 5 to 15 dB over the noise were open, wide / narrow, 42 % /
+5 % of the time on one VHF channel and 92 % / 83 % on the second. Noise alone reads 58 to 63 wide and 62 to 68 narrow on VHF, but
+44 to 52 on UHF, so only VHF can take a higher limit. For 20 to 40 ms after a retune the reading of noise dips as low as
+30; with `0x3732` and the 13 ms opening delay the chip still opened on none of 58 retunes. Delays: opening code 0 to 7,
+24 to 39 ms in all, closing 4, 15, 24 and 34 ms.
+
 **Filter sets** (V0.04 routine `0x01E46AEE`, V0.05 `0x01E46AE4`; the four calls are in the init `0x01E4701C`, which runs
 at power-on, and nothing writes these registers again: 217 RF writes after boot, over band changes and a PTT, touched
 none). Each of the four calibration bytes picks one of eight sets with its low 3 bits, read as it stands (no check of
