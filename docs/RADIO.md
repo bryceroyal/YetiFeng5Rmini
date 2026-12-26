@@ -40,7 +40,9 @@ F + UP/DOWN change the selected side's), kept in byte 31 of that side's VFO reco
 selected side's, and a side with nothing in byte 31 yet (a log stock wrote) starts with that.
 
 **SQUELCH AUTO** (after 9; `src/radio/autosq.c`, tag `SQA`) opens 6 dB over the noise of the frequency tuned to and
-closes 3 dB under that; the chip's own noise and glitch limits still have to agree. The noise is learned from the RSSI
+closes 3 dB under that; the noise and glitch limits still have to agree. The chip's squelch decides, or AUTO's own
+(`auto_own` in `src/radio/radio.c`, FM only): the same level and limits, met for 20 ms to open, missed for 40 ms to
+close. On VHF the chip alone stays shut on a strong but noisy signal (RE-NOTES). The noise is learned from the RSSI
 while the chip's noise reading (`REG_65`) says no signal is there, from 40 ms after tuning. A weak carrier that never
 stops (within 12 dB of the band's noise, 30 s without our receive tone) becomes a part of it, so it no longer holds the
 squelch open; the cost is that a talker that weak is cut off after 30 s without a pause. Stronger signals are never

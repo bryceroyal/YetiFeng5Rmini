@@ -49,6 +49,7 @@ static uint16_t reg78;
 /* the chip's squelch as REG_0C bit 1: opens at REG_78's high byte, closes below its low byte */
 static bool chip_sq;
 static bool noise;                       /* loud, but the chip's squelch hears no signal */
+static uint16_t glitch;                  /* REG_63 */
 static int sq_reads;                     /* times the squelch bit was read from the chip */
 bool BK4819_SquelchOpen(void)
 {
@@ -101,7 +102,7 @@ uint16_t BK4819_ReadRegister(uint8_t r)
 {
 	if (r == BK4819_REG_33) return reg33;
 	if (r == BK4819_REG_36) return reg36;
-	if (r == 0x63) { glitch_reads++; return 0; }
+	if (r == 0x63) { glitch_reads++; return glitch; }
 	if (r == BK4819_REG_0C)
 		return (uint16_t)(regs[r] | rx_0c() | 1u << 9);   /* the PLL locks */
 	return regs[r & 127];
@@ -1341,7 +1342,68 @@ int main(void)
 		for (int i = 0; i < 40; i++)
 			RADIO_Tick();
 		CHECK(RADIO_State() == RADIO_RX && !amp, "and closes after it");
+
+		/* the chip's squelch deaf to it (VHF, 2026-12-23): AUTO opens by the same limits itself */
+		noise = true;
+		rssi = 120;
+		regs[0x65] = 45;
+		glitch = 90;
+		for (int i = 0; i < 50; i++)
+			RADIO_Tick();
+		CHECK(RADIO_State() == RADIO_RX && !RADIO_Carrier(), "AUTO: glitches keep it shut");
+		glitch = 0;
+		regs[0x65] = 50;
+		for (int i = 0; i < 50; i++)
+			RADIO_Tick();
+		CHECK(RADIO_State() == RADIO_RX && !RADIO_Carrier(), "AUTO: so does noise at the limit");
+		regs[0x65] = 45;
+		rssi = 101;
+		for (int i = 0; i < 20; i++)
+			RADIO_Tick();
+		CHECK(RADIO_State() == RADIO_RX && !RADIO_Carrier(), "AUTO: and a level under the open one");
+		rssi = 120;
+		RADIO_Tick();
+		CHECK(!RADIO_Carrier(), "AUTO: one reading is not enough");
+		RADIO_Tick();
+		CHECK(RADIO_Carrier(), "AUTO: two are");
+		for (int i = 0; i < 3; i++)
+			RADIO_Tick();
+		CHECK(RADIO_State() == RADIO_RX_OPEN && amp, "AUTO: a noisy station is heard");
+		regs[0x65] = 80;
+		for (int i = 0; i < 3; i++)
+			RADIO_Tick();
+		regs[0x65] = 45;
+		for (int i = 0; i < 300; i++) {
+			RADIO_Tick();
+			CHECK(amp && RADIO_State() == RADIO_RX_OPEN, "AUTO: 30 ms of noise do not cut it (%d)", i);
+		}
+		glitch = 90;
+		for (int i = 0; i < 100; i++)
+			RADIO_Tick();
+		CHECK(RADIO_State() == RADIO_RX_OPEN && amp, "AUTO: glitches count for opening only");
+		rssi = 90;
+		regs[0x65] = 75;
+		for (int i = 0; i < 25; i++)
+			RADIO_Tick();
+		CHECK(RADIO_State() == RADIO_RX && !amp && !RADIO_Carrier(), "AUTO: closed when it is gone");
+		glitch = 0;
+		rssi = 120;
+		regs[0x65] = 45;
+		for (int i = 0; i < 10; i++)
+			RADIO_Tick();
+		CHECK(RADIO_State() == RADIO_RX_OPEN, "AUTO: open again");
+		RADIO_Apply();
+		CHECK(!RADIO_Carrier(), "AUTO: a retune forgets it");
 		gVfo.squelch = 5;
+		RADIO_Apply();
+		for (int i = 0; i < 100; i++)
+			RADIO_Tick();
+		CHECK(RADIO_State() == RADIO_RX && !RADIO_Carrier(), "a level: the chip's squelch alone, as ever");
+		noise = false;
+		rssi = 90;
+		regs[0x65] = 61;
+		for (int i = 0; i < 40; i++)
+			RADIO_Tick();
 		RADIO_Apply();
 		CALIB_Squelch(gVfo.freq, 5, &o, &c);
 		CHECK(reg78 == (uint16_t)(o << 8 | c) && regs[0x4E] == 0x6F08, "back to a level: %04X %04X", reg78, regs[0x4E]);

@@ -74,6 +74,14 @@ static uint8_t  s_settle;      /* 10 ms steps the squelch isn't believed for: th
  * The read is bit-banged, and the app asks several times in each 2 ms tick. Known only from a step of RADIO_Tick that
  * read the register until the next step: every step forgets it first, and so does all that moves the receiver. */
 static uint8_t  s_sq_seen;
+static bool     s_own;         /* AUTO's own squelch, beside the chip's (auto_own) */
+static uint8_t  s_own_n;
+static void sq_forget(void)    /* the receiver moved, or its receive path is off: nothing known about the squelch */
+{
+	s_sq_seen = 0;
+	s_own = false;
+	s_own_n = 0;
+}
 
 /* no receive path: stock's idle mode of the same switch (sub_01E41382): PC7 high and GPIO5 set, so neither of the
  * two front ends is on (VHF needs GPIO5 clear, UHF PC7 low); the UV-K5 turns its receive amplifier off too */
@@ -280,7 +288,7 @@ void RADIO_Apply(void)
 	gVfo.tx_tone = TONE_Normalise(gVfo.tx_tone);
 	rx_squelch_reset();
 	BK4819_RxOn();
-	s_sq_seen = 0;
+	sq_forget();
 	BK4819_DtmfRxOn();
 	if (gVfo.squelch == SQUELCH_AUTO)
 		AUTOSQ_Tune(gVfo.freq, gVfo.narrow || RADIO_IsAm(), (uint8_t)band_of(gVfo.freq), gVfo.rx_tone != 0);
@@ -369,7 +377,7 @@ void RADIO_RxSleep(void)
 	BK4819_Sleep();
 	front_end_off();
 	s_rx_asleep = true;
-	s_sq_seen = 0;
+	sq_forget();
 }
 
 bool RADIO_RxAsleep(void) { return s_rx_asleep; }
@@ -395,7 +403,7 @@ void RADIO_ProbeBegin(void)
 	s_state = RADIO_RX;
 	s_open_count = s_close_count = 0;
 	s_probe = true;
-	s_sq_seen = 0;
+	sq_forget();
 	s_watch_f = 0;
 }
 
@@ -418,7 +426,7 @@ static uint16_t probe_rssi(uint32_t f, uint16_t settle_us, bool settled)
 	}
 	BK4819_SetFrequency(f);
 	BK4819_RxOn();
-	s_sq_seen = 0;
+	sq_forget();
 	s_rx_asleep = false;
 	SYSTEM_WaitUs(settle_us);            /* real time: the loop delay ran 4x short at 160 MHz (no signal, 2026-12) */
 	for (unsigned guard = settled ? 50u : 0u; guard && (BK4819_ReadRegister(0x63) & 0xFFu) >= 200u; guard--)
@@ -456,7 +464,7 @@ void RADIO_ProbeListen(uint32_t f)
 	BK4819_SetVolume(gVfo.volume);
 	BK4819_CssOff();
 	BK4819_RxOn();
-	s_sq_seen = 0;
+	sq_forget();
 	s_rx_asleep = false;
 	s_listen = true;
 	BK4819_SetAF(am ? BK4819_AF_AM : BK4819_AF_FM);
@@ -631,7 +639,7 @@ bool RADIO_ProbeWatch(void)
 		BK4819_SetFilterBandwidth(gVfo.narrow || RADIO_IsAm());
 		css_set(tone);
 		BK4819_RxOn();
-		s_sq_seen = 0;
+		sq_forget();
 		s_rx_asleep = false;
 		squelch_levels();
 		s_watch_wait = s_watch_f ? WATCH_SETTLE : WATCH_START;
@@ -705,7 +713,7 @@ void RADIO_ProbeEnd(void)
 		return;
 	RADIO_ProbeListen(0);
 	s_probe = false;
-	s_sq_seen = 0;
+	sq_forget();
 	s_probe_band = (Band_t)0xFF;
 	RADIO_Apply();
 }
@@ -737,7 +745,7 @@ void RADIO_Init(void)
  * sub_01E4E408). Thresholds: the radio's own (store/calib.h), else level 1 opens at about -122 dBm, each level 5 dB
  * more, 3 dB hysteresis. An RSSI compare in software (the first receiver build) opened only for a blink on a radio
  * (2026-11-21), so the RSSI is now read only for the bar. */
-static uint8_t s_auto_open, s_auto_noise;    /* AUTO: REG_78's open level as written, REG_4F's open limit */
+static uint8_t s_auto_open, s_auto_noise, s_auto_noise_c;   /* AUTO: REG_78's open level as written, REG_4F's limits */
 
 static void squelch_levels(void)
 {
@@ -755,7 +763,11 @@ static void squelch_levels(void)
 	BK4819_WriteRegister(BK4819_REG_78, (uint16_t)(o << 8 | c));
 	BK4819_RxBand(gVfo.freq);            /* REG_4F by band (stock V0.04 writes it with REG_78; NRF none) */
 	s_auto_open = o;
-	s_auto_noise = (uint8_t)BK4819_ReadRegister(BK4819_REG_4F);
+	{
+		uint16_t n = BK4819_ReadRegister(BK4819_REG_4F);
+		s_auto_noise = n & 0x7Fu;
+		s_auto_noise_c = n >> 8 & 0x7Fu;
+	}
 }
 
 /* The chip's own delays, REG_4E bits 13-11 before it opens (about 5 ms each) and 10-9 before it closes (20 ms each;
@@ -773,22 +785,53 @@ static void auto_fast(bool on)
 	fast = on;
 }
 
-/* AUTO, every 10 ms on gVfo: the reading teaches the floor, and a new open level goes into the chip */
-static void auto_tick(bool open)
+/* AUTO's own squelch. On VHF the chip's result opens only while the noise reading is under about 33, whatever REG_4D,
+ * 4E, 4F and 78 say (measured on an NRF, 2026-12-23: all four at their widest, still shut; UHF up to about 48). Police
+ * voice read 29 in the wide filter and 45 in the narrow one, 12 dB over the open level, and was cut up or never heard.
+ * So AUTO also opens by the same limits as written: level, noise and glitches for 20 ms; and closes when the level or
+ * the noise has been past its close limit for 40 ms. In 442 recorded traces of noise it never opened. */
+#define OWN_GLITCH 32u                   /* REG_4D's low byte, as the chip is set up */
+static bool auto_own(uint8_t noise)
 {
-	uint8_t o, c;
+	uint8_t o = s_auto_open, c = (uint8_t)(o - 6u);
+	bool on;
 
+	if (s_demod != D_FM)                 /* the noise reading is an FM one */
+		return s_own = false;
+	if (s_own)
+		on = s_rssi >= c && noise < s_auto_noise_c;
+	else
+		on = s_rssi >= o && noise < s_auto_noise && (BK4819_ReadRegister(0x63) & 0xFFu) < OWN_GLITCH;
+	if (on == s_own)
+		s_own_n = 0;
+	else if (++s_own_n >= (s_own ? 4u : 2u)) {
+		s_own = on;
+		s_own_n = 0;
+	}
+	return s_own;
+}
+
+/* AUTO, every 10 ms on gVfo: the reading teaches the floor, and a new open level goes into the chip. The squelch: the
+ * chip's or AUTO's own. */
+static bool auto_tick(bool open)
+{
+	uint8_t o, c, noise = 0;
+	bool sq = gVfo.squelch == SQUELCH_AUTO && s_demod != D_USB;
+
+	if (sq) {
+		noise = (uint8_t)(BK4819_ReadRegister(0x65) & 0x7Fu);
+		open = auto_own(noise) || open;
+	}
 	if (open)
 		AUTOSQ_LookReal();
-	if (gVfo.squelch != SQUELCH_AUTO || s_demod == D_USB
-	    || !AUTOSQ_Sample(s_rssi, (uint8_t)(BK4819_ReadRegister(0x65) & 0x7Fu), s_auto_noise, open,
-	                      gVfo.rx_tone && s_tone_heard))
-		return;
+	if (!sq || !AUTOSQ_Sample(s_rssi, noise, s_auto_noise, open, gVfo.rx_tone && s_tone_heard))
+		return open;
 	AUTOSQ_Levels(&o, &c);
 	if (o != s_auto_open) {
 		s_auto_open = o;
 		BK4819_WriteRegister(BK4819_REG_78, (uint16_t)(o << 8 | c));
 	}
+	return open;
 }
 
 /* A signal is there, tone or not: the chip's own squelch result (REG_0C bit 1, no tone in it). Dual watch uses it
@@ -806,13 +849,13 @@ bool RADIO_Carrier(void)
 /* The beep's tone off and receive back on (BK4819_Beep turns the chip's receive path off while it plays). */
 static void beep_end(void)
 {
-	s_sq_seen = 0;
+	sq_forget();
 	s_beep_ms = 0;
 	BK4819_Beep(0);
 	IO_Amp(AUDIO_BEEP, false);
 	if (s_state != RADIO_TX) {
 		BK4819_RxOn();
-		s_sq_seen = 0;
+		sq_forget();
 		audio(s_state == RADIO_RX_OPEN);
 	}
 }
@@ -889,13 +932,13 @@ void RADIO_Tick(void)
 	/* REG_0C once for the step: the squelch bit and the sub-audio bits come from this read */
 	r0c = BK4819_ReadRegister(BK4819_REG_0C);
 	sq = (r0c & BK4819_REG0C_SQUELCH) != 0;
-	s_sq_seen = sq ? 2u : 1u;
 	s_rssi = BK4819_GetRSSI();
 	demod(demod_of());                   /* AM FIX turned on or off */
 	if (s_demod == D_FIX)
 		am_fix();
+	sq = auto_tick(sq);
+	s_sq_seen = sq ? 2u : 1u;
 	cw_level(sq);
-	auto_tick(sq);
 	if (gVfo.squelch == 0 || s_monitor) {
 		if (s_state != RADIO_RX_OPEN) {
 			s_state = RADIO_RX_OPEN;
@@ -1153,7 +1196,7 @@ static bool cw_receive_gap(void)
 	if (!s_overlay)
 		rx_squelch_reset();
 	BK4819_RxOn();
-	s_sq_seen = 0;
+	sq_forget();
 	if (!s_overlay)
 		BK4819_DtmfRxOn();
 	front_end(band_of(gVfo.freq), false);
@@ -1628,6 +1671,6 @@ void RADIO_Beep(uint16_t hz, uint16_t ms)
 		return;
 	IO_Amp(AUDIO_BEEP, true);
 	BK4819_Beep(hz);
-	s_sq_seen = 0;
+	sq_forget();
 	s_beep_ms = ms;
 }

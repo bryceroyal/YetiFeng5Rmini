@@ -796,6 +796,13 @@ strong carrier and up to 33 ms on noise (5.6 ms after tuning: 3 dB and 7 to 10 d
 noise floor was about −115 dBm on UHF, and on a VHF channel −86 dBm with the programming cable in,
 −95 with its far end unplugged and −105 without it, so squelch on VHF is best judged without the cable.
 
+**The chip's squelch has a condition of its own** (same radio, 2026-12-23). On VHF its result (`REG_0C` bit 1) opened only
+while `REG_65` read about 33 or less. Lower limits in `REG_4F` work, higher ones change nothing: with `4D`, `4E`, `4F` and
+`78` all at their widest it stayed shut on a -58 dBm weather station heard through the narrow filter (noise 45), and
+opened at once through the wide one (noise 23). On UHF it opened up to about 48. Calls 12 to 20 dB over the open level,
+wide / narrow: noise 29 / 45 and open 87 % / 0 % of the time on one VHF channel, 21 / 39 and 87 % / 12 % on a second, 17 / 24 and
+98 % / 97 % on a third. What the condition is in the chip is not known.
+
 **Filter sets** (V0.04 routine `0x01E46AEE`, V0.05 `0x01E46AE4`; the four calls are in the init `0x01E4701C`, which runs
 at power-on, and nothing writes these registers again: 217 RF writes after boot, over band changes and a PTT, touched
 none). Each of the four calibration bytes picks one of eight sets with its low 3 bits, read as it stands (no check of

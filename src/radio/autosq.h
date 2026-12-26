@@ -1,6 +1,6 @@
 /* Open-UV5R-Mini: AUTO squelch (the choice after level 9): the noise floor of each frequency, learned while listening.
  *
- * The squelch opens AUTOSQ_MARGIN over the floor, and the chip's own noise and glitch limits still have to agree. No
+ * The squelch opens AUTOSQ_MARGIN over the floor, and the noise and glitch limits still have to agree. No
  * hardware in here: radio.c gives it the readings and writes the two levels to REG_78 (tests/autosq_host.c).
  *
  * Levels are raw RSSI, 0.5 dB a count, dBm = raw / 2 - 160. The numbers come from one NRF radio (hardware V1.0,
@@ -27,7 +27,7 @@ void AUTOSQ_Forget(uint16_t n);  /* written anew */
 /* tuned: a frequency (10 Hz units), narrow or wide, which band's noise it starts from (0-4), and whether a receive tone
  * is set: a weak carrier learned there may be somebody else's call, so it says nothing about other channels */
 void AUTOSQ_Tune(uint32_t freq, bool narrow, uint8_t band, bool toned);
-/* every 10 ms: the level, REG_65's noise and its open limit, the chip's squelch, a receive tone heard. True: the levels
+/* every 10 ms: the level, REG_65's noise and its open limit, the squelch, a receive tone heard. True: the levels
  * may have changed */
 bool AUTOSQ_Sample(uint16_t rssi, uint8_t noise, uint8_t noise_open, bool open, bool tone);
 void AUTOSQ_Levels(uint8_t *open, uint8_t *close);
