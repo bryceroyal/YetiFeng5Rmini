@@ -623,6 +623,7 @@ function buildVfoPane() {
     for (const o of Cps.toneOptions()) { rt.append(new Option(o.label, o.value)); tt.append(new Option(o.label, o.value)); }
     Cps.STEPS.forEach((s, i) => $(`vfo-${side}-step`).append(new Option((s / 100).toFixed(2) + ' kHz', i)));
     for (let i = 0; i <= 9; i++) $(`vfo-${side}-sql`).append(new Option(String(i), i));
+    $(`vfo-${side}-sql`).append(new Option('AUTO', Cps.SQUELCH_AUTO));
     $(`vfo-${side}-sql`).append(new Option('Not set', 0xFF));
   }
   $('cps-vfos').addEventListener('submit', e => {
@@ -894,6 +895,7 @@ function renderEditor() {
     Cps.MODULATION.forEach((m, i) => $('ce-mod').append(new Option(m, i)));
     Cps.STEPS.forEach((s, i) => $('ce-step').append(new Option((s / 100).toFixed(2) + ' kHz', i)));
     for (let i = 0; i <= 9; i++) $('ce-sql').append(new Option(String(i), i));
+    $('ce-sql').append(new Option('AUTO', Cps.SQUELCH_AUTO));
     Cps.PTT_ID.forEach((t, i) => $('ce-ptt').append(new Option(t, i)));
 
     $('ce-close').addEventListener('click', closeEditor);

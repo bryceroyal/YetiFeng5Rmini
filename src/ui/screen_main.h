@@ -38,7 +38,7 @@ typedef struct {
 	bool     channel_name;  /* a named memory in NAME or NAME + FREQ mode */
 	bool     name_freq;     /* memory name and frequency on separate rows */
 	bool     rx_only;       /* a channel (or VFO) with no transmit: a crossed-out "TX" icon left of the big line */
-	uint8_t  squelch;       /* this side's own, 0..9: the "SQ3" tag */
+	uint8_t  squelch;       /* this side's own, 0..9: the "SQ3" tag; 10 AUTO, "SQA" */
 	bool     wfm;           /* broadcast FM on the MCU's FM receiver: one "WFM" tag instead of FM/AM and W/N */
 	char     mode[9];       /* an app's mode (MODULATION): its name instead of FM/AM; "" = none */
 	uint8_t  state;         /* UI_STATE_IDLE, UI_STATE_RX, UI_STATE_TX */

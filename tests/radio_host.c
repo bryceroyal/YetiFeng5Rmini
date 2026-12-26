@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "radio/radio.h"
+#include "radio/autosq.h"
 #include "app/battery.h"
 #include "store/calib.h"
 #include "store/channels.h"
@@ -1265,6 +1266,50 @@ int main(void)
 		}
 		CHECK(RADIO_ProbeHit(), "fast scan: a signal far over the squelch level is a hit whatever came before");
 		RADIO_ProbeEnd();
+	}
+
+	{	/* AUTO squelch: the noise learned, the chip's delays, and the levels untouched (radio/autosq.h) */
+		uint16_t was4e = regs[0x4E] = 0x6F08, was4f = regs[0x4F];
+		uint8_t o, c;
+
+		regs[0x4F] = 0x3732;
+		RADIO_Monitor(false);
+		gVfo.rx_tone = 0;
+		gVfo.squelch = 3;
+		at(46256250u);
+		CALIB_Squelch(gVfo.freq, 3, &o, &c);
+		CHECK(reg78 == (uint16_t)(o << 8 | c) && regs[0x4E] == 0x6F08, "level 3 as ever: %04X %04X", reg78, regs[0x4E]);
+		regs[0x4F] = 0x3732;
+		gVfo.squelch = SQUELCH_AUTO;
+		RADIO_Apply();
+		CHECK(regs[0x4E] == 0x5308, "AUTO: opens after 13 ms, closes after 40: %04X", regs[0x4E]);
+		rssi = 90;
+		regs[0x65] = 61;
+		for (int i = 0; i < 300; i++)
+			RADIO_Tick();
+		CHECK(reg78 == (102 << 8 | 96) && RADIO_State() == RADIO_RX, "6 dB over the noise: %04X", reg78);
+		rssi = 120;
+		regs[0x65] = 25;
+		for (int i = 0; i < 6000; i++)
+			RADIO_Tick();
+		CHECK(RADIO_State() == RADIO_RX_OPEN && amp && reg78 >> 8 <= 104, "a station is heard, not learned: %04X", reg78);
+		rssi = 90;
+		regs[0x65] = 61;
+		for (int i = 0; i < 40; i++)
+			RADIO_Tick();
+		CHECK(RADIO_State() == RADIO_RX && !amp, "and closes after it");
+		gVfo.squelch = 5;
+		RADIO_Apply();
+		CALIB_Squelch(gVfo.freq, 5, &o, &c);
+		CHECK(reg78 == (uint16_t)(o << 8 | c) && regs[0x4E] == 0x6F08, "back to a level: %04X %04X", reg78, regs[0x4E]);
+		unsigned before = reg78;
+		for (int i = 0; i < 300; i++)
+			RADIO_Tick();
+		CHECK(reg78 == before, "a level is never changed by what is heard");
+		gVfo.squelch = 3;
+		regs[0x4E] = was4e;
+		regs[0x4F] = was4f;
+		regs[0x65] = 0;
 	}
 
 	printf(fails ? "radio_host (TX %d): %d FAILED\n" : "radio_host (TX %d): all passed\n", RADIO_ENABLE_TX, fails);

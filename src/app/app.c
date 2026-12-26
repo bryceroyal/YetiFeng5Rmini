@@ -42,6 +42,7 @@
 #define APRS_SETTINGS 1
 #if MON_ENABLE && APRS_SETTINGS
 #include "radio/aprsconf.h"
+#include "radio/autosq.h"
 #endif
 #include "driver/uart.h"
 #include "app/program.h"
@@ -1613,7 +1614,7 @@ static const char *menu_value(int i, char *b)
 	case M_TSCAN:   return "START";
 	case M_TSCANSAVE: return L_TSAVE[tsave_index()];
 	case M_SCANMODE: return L_SCANMODE[scanmode_index()];
-	case M_SQL:     return UI_FormatDec(b, gVfo.squelch, 1);
+	case M_SQL:     return gVfo.squelch == SQUELCH_AUTO ? "AUTO" : UI_FormatDec(b, gVfo.squelch, 1);
 	case M_VOL:     return UI_FormatDec(b, gVfo.volume, 2);
 	case M_STEP:    return fmt_step(b, RADIO_Step());
 	case M_BW:      return L_BW[bw_index()];
@@ -1934,7 +1935,7 @@ static void menu_change(int i, int dir)
 	case M_SCANMODE:
 		gStock.raw[SET_SCAN_MODE] = (uint8_t)((scanmode_index() + 3 + dir) % 3);
 		break;
-	case M_SQL:   gVfo.squelch = (uint8_t)((gVfo.squelch + 10 + dir) % 10); channel_keep(); break;
+	case M_SQL:   gVfo.squelch = (uint8_t)((gVfo.squelch + (int)SQUELCH_CHOICES + dir) % (int)SQUELCH_CHOICES); channel_keep(); break;
 	case M_VOL:   gVfo.volume = (uint8_t)((gVfo.volume + 16 + dir) % 16); break;
 	case M_STEP:  gVfo.step = (uint8_t)((gVfo.step + RADIO_StepCount + dir) % RADIO_StepCount); channel_keep(); break;
 	case M_BW: {
@@ -2192,7 +2193,7 @@ static bool channel_set(int n)
 	/* A channel without its own (from CHIRP, the CPS or stock) takes the side's VFO's, not the last channel's */
 	const Vfo_t *own = s_vfo_kept[s_active] ? &s_vfo_keep[s_active] : &gVfo;
 	gVfo.step = ch.has_ext && ch.step < RADIO_StepCount ? ch.step : own->step;
-	gVfo.squelch = ch.has_ext && ch.squelch <= 9u ? ch.squelch : own->squelch;
+	gVfo.squelch = ch.has_ext && ch.squelch <= SQUELCH_AUTO ? ch.squelch : own->squelch;
 	return true;
 }
 
@@ -4436,7 +4437,7 @@ static void start_side(uint8_t side)
 		gVfo.step = v->step < RADIO_StepCount ? v->step : 4;
 		if (v->shift && v->offset)
 			gVfo.tx_freq = v->shift > 0 ? v->freq + v->offset : v->freq - v->offset;
-		if (v->squelch <= 9u)            /* this side's own squelch (record byte 31); else the shared byte */
+		if (v->squelch <= SQUELCH_AUTO)            /* this side's own squelch (record byte 31); else the shared byte */
 			gVfo.squelch = v->squelch;
 	}
 	if (ext_ok())
@@ -4572,7 +4573,9 @@ static void save_now(void)
 		                                      | key6(s_key_act[K_AB + i]) << 2);
 	}
 	/* the active side's VFO's (not a channel's), for stock and CHIRP; each side's in its VFO record */
-	gStock.raw[SET_SQUELCH] = s_mr && s_vfo_kept[s_active] ? s_vfo_keep[s_active].squelch : gVfo.squelch;
+	uint8_t sql = s_mr && s_vfo_kept[s_active] ? s_vfo_keep[s_active].squelch : gVfo.squelch;
+	if (sql <= 9u)                       /* AUTO is not for them: the last level stays */
+		gStock.raw[SET_SQUELCH] = sql;
 	gStock.raw[SET_ACTIVE_SIDE] = s_active;
 	gStock.raw[SET_WORK_MODE] = (uint8_t)((s_side[0].mr ? 0x01u : 0u) | (s_side[1].mr ? 0x10u : 0u));
 	for (int i = 0; i < 2; i++) {
@@ -4814,13 +4817,17 @@ static void key_action(uint8_t a)
 		break;
 	case KA_SQL_UP:
 	case KA_SQL_DOWN: {                  /* squelch one step, shown on the bottom line (K5 feature 4.19) */
-		static char t[12] = "SQUELCH ";
-		if (a == KA_SQL_UP ? gVfo.squelch < 9 : gVfo.squelch > 0)
+		static char t[13] = "SQUELCH ";
+		if (a == KA_SQL_UP ? gVfo.squelch < SQUELCH_AUTO : gVfo.squelch > 0)
 			gVfo.squelch = (uint8_t)(a == KA_SQL_UP ? gVfo.squelch + 1u : gVfo.squelch - 1u);
 		RADIO_Apply();
 		channel_keep();
-		t[8] = (char)('0' + gVfo.squelch);
-		t[9] = 0;
+		if (gVfo.squelch == SQUELCH_AUTO)
+			copy_text(t + 8, "AUTO", 5);
+		else {
+			t[8] = (char)('0' + gVfo.squelch);
+			t[9] = 0;
+		}
 		note(t, COLOR_INFO);
 		break;
 	}
@@ -6496,7 +6503,7 @@ static int list_info(int id, int *at)
 	case M_MEM:      *at = s_mr; return 2;
 	case M_SCANMODE: *at = scanmode_index(); return 3;
 	case M_TSCANSAVE: *at = tsave_index(); return 3;
-	case M_SQL:      *at = gVfo.squelch; return 10;
+	case M_SQL:      *at = gVfo.squelch; return (int)SQUELCH_CHOICES;
 	case M_VOL:      *at = gVfo.volume; return 16;
 	case M_STEP:     *at = gVfo.step; return RADIO_StepCount;
 	case M_BW:       *at = bw_index(); return bw_count();
@@ -6543,6 +6550,7 @@ const char *SETLIST_Option(int id, int k, char b[24])
 	case X_ICON:     return APRSCONF_ICONS[k].name;
 	case X_EVERY:    return L_EVERY[k];
 #endif
+	case M_SQL:      if (k == (int)SQUELCH_AUTO) return "AUTO"; /* fall through */
 	default:         *put_num(b, (unsigned)k) = 0; return b;   /* a plain number: squelch, volume, SSID */
 	}
 }

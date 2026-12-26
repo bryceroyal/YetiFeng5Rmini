@@ -227,6 +227,16 @@ test('our own bytes 16-19 are read and written with the check byte', () => {
   assert.equal(ch.squelch, 7);
   assert.equal(rec[19], (0x5A ^ ((rec[16] + rec[17] + rec[18]) & 0xFF)) & 0xFF);
 });
+test('AUTO squelch is kept in a channel and a VFO', () => {
+  const ch = Cps.newChannel({ rx: 14550000, name: 'X', hasExt: true, squelch: Cps.SQUELCH_AUTO });
+  const rec = Cps.encodeChannel(ch, null);
+  assert.equal(rec[18], 10);
+  assert.equal(Cps.decodeChannel(rec).squelch, Cps.SQUELCH_AUTO);
+  const v = { freq: 43350000, offset: 0, shift: 0, rxTone: 0, txTone: 0, power: 0, narrow: false, step: 4, squelch: Cps.SQUELCH_AUTO };
+  const out = Cps.encodeVfo(new Uint8Array(32).fill(0xFF), v);
+  assert.equal(out[31], 0xAA);
+  assert.equal(Cps.decodeVfo(out).squelch, Cps.SQUELCH_AUTO);
+});
 test('a name ends at 12 characters and pads with zero', () => {
   const rec = Cps.encodeChannel(Cps.newChannel({ rx: 14550000, name: 'ABCDEFGHIJKL' }), null);
   assert.equal(Cps.decodeChannel(rec).name, 'ABCDEFGHIJKL');

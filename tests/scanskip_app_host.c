@@ -4,6 +4,7 @@
 #include "radio/scanskip.h"
 #include "radio/scan.h"
 #include "radio/radio.h"
+#include "radio/autosq.h"
 #include "store/settings.h"
 #include "app/keys.h"
 #include "ui/theme.h"
@@ -61,6 +62,7 @@ static void light_wake(void) { }
 static void changed(void) { }
 static void save_soon(void) { }
 static void note(const char *s, uint16_t color) { (void)color; snprintf(message, sizeof message, "%s", s); }
+static void copy_text(char *d, const char *s, unsigned n) { while (n-- > 1 && *s) *d++ = *s++; *d = 0; }
 #include "app_scanskip.inc"
 
 static bool has(unsigned ch) { return !!(s_skip.map[ch >> 3] & (1u << (ch & 7))); }
@@ -75,6 +77,15 @@ static void keys(KEY_Code_t k, unsigned ms, bool ptt) {
     for (unsigned i = 0; i < ms; i += APP_TICK_MS) { now += APP_TICK_MS; eq_tick(ptt); }
 }
 int main(void) {
+    gVfo.squelch = 8;                    /* squelch by key: 9, AUTO, no further, and back */
+    key_action(KA_SQL_UP);
+    assert(gVfo.squelch == 9 && !strcmp(message, "SQUELCH 9"));
+    key_action(KA_SQL_UP);
+    assert(gVfo.squelch == SQUELCH_AUTO && !strcmp(message, "SQUELCH AUTO"));
+    key_action(KA_SQL_UP);
+    assert(gVfo.squelch == SQUELCH_AUTO);
+    key_action(KA_SQL_DOWN);
+    assert(gVfo.squelch == 9 && !strcmp(message, "SQUELCH 9"));
     /* Display persistence, migration, legacy edits, corrupt and absent records. */
     for (unsigned fill = 0; fill < 2; fill++) {
         memset(record, fill ? 0xff : 0, sizeof record);

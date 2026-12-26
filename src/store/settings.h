@@ -63,7 +63,7 @@ typedef struct {
 	uint8_t  power;          /* 0 High, 1 Low */
 	bool     narrow;
 	uint8_t  step;           /* index into RADIO_Steps */
-	uint8_t  squelch;        /* 0-9, record byte 31; SETTINGS_NO_SQUELCH = not set (a record stock wrote) */
+	uint8_t  squelch;        /* 0-9 or SQUELCH_AUTO, record byte 31; SETTINGS_NO_SQUELCH = not set (a record stock wrote) */
 } StockVfo_t;
 
 #define SETTINGS_NO_SQUELCH 0xFFu

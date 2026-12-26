@@ -15,6 +15,8 @@
 // writing its first block empties the sector on the radio (src/app/program.c), so the whole table goes at once.
 // Calibration sits at 0xF000 (AGENTS.md rule 6).
 
+// AUTO squelch in a channel or a VFO (src/radio/autosq.h); firmware from before it takes the side's own level
+export const SQUELCH_AUTO = 10;
 export const PROG_BAUD = 115200;
 export const HELLO_TEXT = 'PROGRAMCOLORPROU';
 export const BLOCK = 64;
@@ -564,7 +566,7 @@ export function validateChannel(ch, lock) {
   if (toneKind(ch.rxTone) === TONE_NONE && ch.rxTone) errors.push('The receive tone is not one the radio has.');
   if (toneKind(ch.txTone) === TONE_NONE && ch.txTone) errors.push('The transmit tone is not one the radio has.');
   if (ch.step > 8) errors.push('The step is not one the radio has.');
-  if (ch.squelch > 9) errors.push('The squelch is 0 to 9.');
+  if (ch.squelch > SQUELCH_AUTO) errors.push('The squelch is 0 to 9 or AUTO.');
   return { errors, warnings };
 }
 
@@ -685,7 +687,7 @@ export function decodeVfo(rec) {
   v.power = rec[16] ? 1 : 0;
   v.narrow = (rec[17] & 0x40) !== 0;
   v.step = rec[19] <= 8 ? rec[19] : 4;
-  v.squelch = (rec[31] & 0xF0) === 0xA0 && (rec[31] & 0x0F) <= 9 ? rec[31] & 0x0F : 0xFF;
+  v.squelch = (rec[31] & 0xF0) === 0xA0 && (rec[31] & 0x0F) <= SQUELCH_AUTO ? rec[31] & 0x0F : 0xFF;
   return v;
 }
 
@@ -705,7 +707,7 @@ export function encodeVfo(rec, v) {
   out[16] = v.power ? 1 : 0;
   out[17] = (out[17] & ~0x40) | (v.narrow ? 0x40 : 0);
   out[19] = v.step & 15;
-  if (v.squelch <= 9) out[31] = 0xA0 | v.squelch;
+  if (v.squelch <= SQUELCH_AUTO) out[31] = 0xA0 | v.squelch;
   putDigits(out, 20, 7, Math.floor(v.offset / 10));
   return out;
 }

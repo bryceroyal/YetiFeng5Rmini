@@ -39,6 +39,16 @@ squelch, key beep, each side's VFO (frequency, tones, power, width, step, shift)
 F + UP/DOWN change the selected side's), kept in byte 31 of that side's VFO record; stock's one squelch byte holds the
 selected side's, and a side with nothing in byte 31 yet (a log stock wrote) starts with that.
 
+**SQUELCH AUTO** (after 9; `src/radio/autosq.c`, tag `SQA`) opens 6 dB over the noise of the frequency tuned to and
+closes 3 dB under that; the chip's own noise and glitch limits still have to agree. The noise is learned from the RSSI
+while the chip's noise reading (`REG_65`) says no signal is there, from 40 ms after tuning. A weak carrier that never
+stops (within 12 dB of the band's noise, 30 s without our receive tone) becomes a part of it, so it no longer holds the
+squelch open; the cost is that a talker that weak is cut off after 30 s without a pause. Stronger signals are never
+learned. The last 96 frequencies are kept in RAM and learned again after a restart. Fast scan compares each look with
+earlier looks at the same frequency. The chip's delays are shorter too (13 ms to open, 40 ms to close); levels 0-9 are as
+before. It is stored as 10 (`0xAA` in a VFO record, 10 in a channel's byte 18); firmware from before it uses the side's
+stored level instead. The numbers are from one NRF radio of hardware V1.0 (RE-NOTES); not tried on NRFB.
+
 Broadcast FM in the VFO (with `ENABLE_APP_FM`): tune the VFO into 87.5–108 MHz and it switches to the **WFM**
 bandwidth and plays the station through the MCU's own FM receiver, without opening FM RADIO; tune out of 64–108 MHz
 and it is back on the BK4819 with W or N. MENU → BANDWIDTH picks WIDE, NARROW or (64–108 MHz) BROADCAST by hand.
@@ -138,6 +148,7 @@ calibration and VOX works as stock (stock VOX setting; the mic level on PA1). Tr
 
 ```powershell
 python tests/radio_host.py
+python tests/autosq_host.py
 ```
 
 This builds `src/radio/radio.c` with stand-in drivers, with transmit compiled off and then on. It checks the band-switch

@@ -7,6 +7,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "store/settings.h"
+#include "radio/autosq.h"
 #include "store/channels.h"
 #include "store/name.h"
 
@@ -168,6 +169,9 @@ int main(int argc, char **argv)
 		gStock.vfo[0].squelch = 0;
 		SETTINGS_EncodeVfo(rec, &gStock.vfo[0]);
 		CHECK(rec[31] == 0xA0 && SETTINGS_DecodeVfo(rec, &v) && v.squelch == 0, "squelch 0 reads back");
+		gStock.vfo[0].squelch = SQUELCH_AUTO;
+		SETTINGS_EncodeVfo(rec, &gStock.vfo[0]);
+		CHECK(rec[31] == 0xAA && SETTINGS_DecodeVfo(rec, &v) && v.squelch == SQUELCH_AUTO, "AUTO: byte 31 0xAA, reads back");
 		rec[31] = 0xAC;
 		CHECK(SETTINGS_DecodeVfo(rec, &v) && v.squelch == SETTINGS_NO_SQUELCH, "squelch 12: not set");
 	}

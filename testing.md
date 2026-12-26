@@ -153,6 +153,11 @@ Apps in the external flash (1.0.8). Keep the last cable-installable file at hand
 - [ ] Frequency trim (`0xF216`, needs an SDR or a counter): on a radio with `F216 = 9`, the carrier on a known channel moves about +70 Hz at 145 MHz and +210 Hz at 435 MHz compared with the build before; TEXT and AES TEXT still receive on that channel
 - [ ] Squelch at 185 MHz (180-199 MHz) opens at the `0xF0C9` threshold less `0xF0F0`, whatever the level, on a radio whose `0xF0F9` differs from `0xF0F0`; below 130 MHz it is the same as before
 - [ ] A receive-only channel: a TX crossed out in red on the big line, left of its name or frequency; PTT still says RX ONLY CHANNEL
+- [ ] SQUELCH AUTO (after 9): closed on noise on VHF and UHF, with and without the programming cable; opens on weak voice; a talker is not cut off; the tag is SQA
+  - NRF hardware V1.0, one radio (2026-12-22): a VHF channel and some GMRS channels stay closed with no signal, the weather station on 162.550 opens it, and scanning opens quickly on real traffic. Weak voice is not judged yet: the scan shows no signal level
+- [ ] SQUELCH AUTO: a steady weak carrier closes after about 30 s and stays closed when coming back to it; a station over it opens
+- [ ] SQUELCH AUTO: channel scan stops on real signals and passes the steady carriers; dual watch as with a level
+- [ ] SQUELCH AUTO is kept over a restart, on a VFO and on a channel; levels 0-9 as before
 - [ ] Squelch tag at the right of each side's tags (SQ3), none in the top bar; with two different tones it is only the digit; the DW tag sits by the F
 - [ ] Scan: skip a channel while scanning
 - [ ] Scan from / scan to in the menu

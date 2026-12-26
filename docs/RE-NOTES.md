@@ -784,7 +784,16 @@ each register our V0.27-derived list in `BK4819_Init` sets differently:
 bit 12 and the radio transmits a bare carrier. `REG_47` and `REG_48` are written by the init too but rewritten by
 `BK4819_SetAF` and the volume, so they are left. We also write `21`, `26`, `5C`, `5D`, `72` and `36`, which V0.04's init
 does not; they stay. AM FIX puts `REG_13` back to the init value on leaving, `0x03DE` on NRFB (`0x03BE` on NRF).
-Nothing calls `BK4819_SetupSquelch`, so `4D` and `4E` keep their init values on both kinds.
+Nothing calls `BK4819_SetupSquelch`, so `4D` and `4E` keep their init values on both kinds (AUTO squelch changes `4E`'s
+delays while it is on).
+
+**Squelch, measured** (one NRF radio, hardware V1.0, 2026-12-22, a receive-only app that changed one register at a time
+on a steady carrier): `REG_78` (RSSI) and `REG_4F` (noise) act as named. The glitch limit for opening is the low byte of
+`REG_4D`; the low byte of `REG_4E` made no difference. `REG_4E` bits 13-11 are the delay before opening, about 5 ms a
+step (code 5: 30 ms), bits 10-9 the one before closing, about 20 ms a step from 20 (code 3: 80 ms). After tuning, the
+RSSI settles in 6 ms on a strong carrier and up to 33 ms on noise, the noise reading (`REG_65`) in 12 to 36 ms. The
+noise floor was about −115 dBm on UHF, and on a VHF channel −86 dBm with the programming cable in,
+−95 with its far end unplugged and −105 without it, so squelch on VHF is best judged without the cable.
 
 **Filter sets** (V0.04 routine `0x01E46AEE`, V0.05 `0x01E46AE4`; the four calls are in the init `0x01E4701C`, which runs
 at power-on, and nothing writes these registers again: 217 RF writes after boot, over band changes and a PTT, touched

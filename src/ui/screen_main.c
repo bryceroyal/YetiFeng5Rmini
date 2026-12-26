@@ -208,7 +208,7 @@ static void draw_tags(const UiSide_t *s, uint8_t y, bool active)
 			*p++ = *q++;
 	}
 	*p = 0;
-	sq[2] = (char)('0' + s->squelch % 10u);
+	sq[2] = s->squelch > 9u ? 'A' : (char)('0' + s->squelch);   /* A: AUTO */
 	/* the squelch stays at the right. A long pair of tones leaves less room: the tags move together, and the squelch
 	 * is only its digit */
 	w = 2u + 6u * length(mode) + 6u;

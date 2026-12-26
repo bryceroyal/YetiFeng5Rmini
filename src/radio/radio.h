@@ -32,7 +32,7 @@ typedef enum { RADIO_RX = 0, RADIO_RX_OPEN, RADIO_TX } RadioState_t;
 typedef struct {
 	uint32_t     freq;        /* 10 Hz units */
 	uint8_t      step;        /* index into RADIO_Steps */
-	uint8_t      squelch;     /* 0 (open) .. 9 */
+	uint8_t      squelch;     /* 0 (open) .. 9, SQUELCH_AUTO (radio/autosq.h) */
 	uint8_t      volume;      /* 0 .. 15 */
 	bool         narrow;
 	Modulation_t mod;

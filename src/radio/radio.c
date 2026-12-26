@@ -1,6 +1,7 @@
 /* Open-UV5R-Mini: the radio core. See radio/radio.h. */
 #include "radio/ax25.h"
 #include "radio/radio.h"
+#include "radio/autosq.h"
 #if APP_FM_ENABLE
 #include "platform/jl_sdk/fmrx.h"
 #endif
@@ -43,6 +44,7 @@ static uint16_t s_beep_ms;
 static uint8_t s_tone_count, s_tone_miss;     /* debounce of the receive tone */
 static bool s_tone_heard;
 static void squelch_levels(void);
+static void auto_fast(bool on);
 /* the end of a transmission (squelch tail): the audio cut ahead of the squelch closing, see tail_cut() */
 static bool     s_cut;
 static uint16_t s_sig_avg;                    /* the RSSI of what is being heard, 8ths */
@@ -275,6 +277,8 @@ void RADIO_Apply(void)
 	rx_squelch_reset();
 	BK4819_RxOn();
 	BK4819_DtmfRxOn();
+	if (gVfo.squelch == SQUELCH_AUTO)
+		AUTOSQ_Tune(gVfo.freq, gVfo.narrow || RADIO_IsAm(), (uint8_t)band_of(gVfo.freq));
 	squelch_levels();
 	s_state = RADIO_RX;
 	audio(gVfo.squelch == 0 || s_monitor);
@@ -455,16 +459,33 @@ uint16_t RADIO_ProbeLevel(void)
 bool RADIO_Probing(void) { return s_probe; }
 bool RADIO_ProbeListening(void) { return s_listen; }
 
-/* the squelch's open and close RSSI levels for gVfo (raw, as RADIO_Rssi); squelch 0 as 1 */
-static void sq_levels(uint8_t *o, uint8_t *c)
+static void fixed_levels(uint8_t sq, uint8_t *o, uint8_t *c)
 {
-	uint8_t sq = gVfo.squelch ? gVfo.squelch : 1u;
 	if (CALIB_Present())
 		CALIB_Squelch(gVfo.freq, sq, o, c);
 	else {
 		*o = (uint8_t)((-127 + 5 * sq + 160) * 2);
 		*c = (uint8_t)(*o - 6u);
 	}
+}
+
+/* the squelch's open and close RSSI levels for gVfo (raw, as RADIO_Rssi); squelch 0 as 1 */
+static void sq_levels(uint8_t *o, uint8_t *c)
+{
+	if (gVfo.squelch == SQUELCH_AUTO)
+		AUTOSQ_Levels(o, c);
+	else
+		fixed_levels(gVfo.squelch ? gVfo.squelch : 1u, o, c);
+}
+
+/* the same for a look 3 ms after tuning, when the level still climbs: AUTO's own level would miss calls, so there
+ * level 3's, and what was there before decides */
+static void look_levels(uint8_t *o, uint8_t *c)
+{
+	if (gVfo.squelch == SQUELCH_AUTO)
+		fixed_levels(3u, o, c);
+	else
+		sq_levels(o, c);
 }
 
 /* CW as the receiver hears it (radio/morse.h), every tick: tone = the BK4819's audio level (REG_64) over level;
@@ -545,7 +566,7 @@ static bool peek_new(uint16_t r)         /* over the floor of this frequency? */
 	unsigned i = s[0].f == gVfo.freq ? 0u : s[1].f == gVfo.freq ? 1u : 2u;
 	uint8_t o, c;
 
-	sq_levels(&o, &c);
+	look_levels(&o, &c);
 	if (i == 2u) {
 		i = at ^= 1u;
 		s[i].f = gVfo.freq;
@@ -645,10 +666,18 @@ bool RADIO_ProbeHit(void)
 	uint8_t o, c;
 	uint16_t r, noise = s_hit_noise / 8u;
 
-	sq_levels(&o, &c);
+	look_levels(&o, &c);
 	r = RADIO_ProbeRssi(gVfo.freq, 3200);
 	s_hit_noise = s_hit_noise ? (uint16_t)(s_hit_noise - noise + r) : (uint16_t)(r * 8u);
-	return r + 4u >= o && (!noise || r >= noise + HIT_OVER_NOISE || r >= o + HIT_SURE);
+	if (gVfo.squelch == SQUELCH_AUTO) {  /* against what this frequency read before, once it is known */
+		int look = AUTOSQ_Look(gVfo.freq, r);
+		if (look >= 0)
+			return look > 0;
+	}
+	bool hit = r + 4u >= o && (!noise || r >= noise + HIT_OVER_NOISE || r >= o + HIT_SURE);
+	if (gVfo.squelch == SQUELCH_AUTO)
+		AUTOSQ_LookWas(gVfo.freq, r, hit);
+	return hit;
 }
 
 void RADIO_ProbeEnd(void)
@@ -664,6 +693,7 @@ void RADIO_ProbeEnd(void)
 void RADIO_Init(void)
 {
 	s_overlay = s_overlay_monitor = false;
+	AUTOSQ_Init();
 	s_cw_tx = (CwTx_t){0};          /* .ram2 is not cleared: a stale CW session would hold RADIO_Apply off */
 	gVfo.freq = 14552000u;     /* 145.520 MHz */
 	gVfo.step = 4;             /* 12.5 kHz */
@@ -687,11 +717,16 @@ void RADIO_Init(void)
  * sub_01E4E408). Thresholds: the radio's own (store/calib.h), else level 1 opens at about -122 dBm, each level 5 dB
  * more, 3 dB hysteresis. An RSSI compare in software (the first receiver build) opened only for a blink on a radio
  * (2026-11-21), so the RSSI is now read only for the bar. */
+static uint8_t s_auto_open, s_auto_noise;    /* AUTO: REG_78's open level as written, REG_4F's open limit */
+
 static void squelch_levels(void)
 {
 	uint8_t o, c;
 
-	if (CALIB_Present())
+	auto_fast(gVfo.squelch == SQUELCH_AUTO);
+	if (gVfo.squelch == SQUELCH_AUTO)
+		AUTOSQ_Levels(&o, &c);
+	else if (CALIB_Present())
 		CALIB_Squelch(gVfo.freq, gVfo.squelch, &o, &c);
 	else {
 		o = (uint8_t)((-127 + 5 * gVfo.squelch + 160) * 2);
@@ -699,6 +734,41 @@ static void squelch_levels(void)
 	}
 	BK4819_WriteRegister(BK4819_REG_78, (uint16_t)(o << 8 | c));
 	BK4819_RxBand(gVfo.freq);            /* REG_4F by band (stock V0.04 writes it with REG_78; NRF none) */
+	s_auto_open = o;
+	s_auto_noise = (uint8_t)BK4819_ReadRegister(BK4819_REG_4F);
+}
+
+/* The chip's own delays, REG_4E bits 13-11 before it opens (about 5 ms each) and 10-9 before it closes (20 ms each;
+ * measured on an NRF, 2026-12-22): AUTO asks for 13 and 40 ms, the levels keep the chip's set-up (30 and 80 on NRF). */
+static void auto_fast(bool on)
+{
+	static uint16_t was;
+	static bool fast;
+
+	if (on == fast)
+		return;
+	if (on)
+		was = BK4819_ReadRegister(BK4819_REG_4E);
+	BK4819_WriteRegister(BK4819_REG_4E, on ? (uint16_t)((was & ~0x3E00u) | 2u << 11 | 1u << 9) : was);
+	fast = on;
+}
+
+/* AUTO, every 10 ms on gVfo: the reading teaches the floor, and a new open level goes into the chip */
+static void auto_tick(bool open)
+{
+	uint8_t o, c;
+
+	if (open)
+		AUTOSQ_LookReal();
+	if (gVfo.squelch != SQUELCH_AUTO || s_demod == D_USB
+	    || !AUTOSQ_Sample(s_rssi, (uint8_t)(BK4819_ReadRegister(0x65) & 0x7Fu), s_auto_noise, open,
+	                      gVfo.rx_tone && s_tone_heard))
+		return;
+	AUTOSQ_Levels(&o, &c);
+	if (o != s_auto_open) {
+		s_auto_open = o;
+		BK4819_WriteRegister(BK4819_REG_78, (uint16_t)(o << 8 | c));
+	}
 }
 
 /* A signal is there, tone or not: the chip's own squelch result (REG_0C bit 1, no tone in it). Dual watch uses it
@@ -798,6 +868,7 @@ void RADIO_Tick(void)
 		am_fix();
 	sq = BK4819_SquelchOpen();
 	cw_level(sq);
+	auto_tick(sq);
 	if (gVfo.squelch == 0 || s_monitor) {
 		if (s_state != RADIO_RX_OPEN) {
 			s_state = RADIO_RX_OPEN;
