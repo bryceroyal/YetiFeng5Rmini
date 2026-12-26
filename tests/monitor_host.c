@@ -64,6 +64,7 @@ uint32_t gAppsUptimeMs;
 bool     gPicOn;
 void APP_MonState(char *out, unsigned max) { (void)max; out[0] = 0; }
 void APP_MonRedraw(void) { }
+bool APP_MonOpen(const char *name) { (void)name; return false; }
 void APP_MonKey(KEY_Code_t k, uint16_t ms) { (void)k; (void)ms; }
 void AUDIO_Start(void) { }
 void AUDIO_Stop(void) { }
