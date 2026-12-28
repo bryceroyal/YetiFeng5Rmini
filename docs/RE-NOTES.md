@@ -836,6 +836,13 @@ written up to 127. With the stock VHF limits (`0x2827`) calls 5 to 15 dB over th
 30; with `0x3732` and the 13 ms opening delay the chip still opened on none of 58 retunes. Delays: opening code 0 to 7,
 24 to 39 ms in all, closing 4, 15, 24 and 34 ms.
 
+Those VHF noise readings were made with the programming cable in, which adds about 20 dB of noise there. Without it (the
+same radio, 72 hours of looks at 240 channels, 2026-12-23 to 26) noise alone reads mostly 44 to 51 in wide VHF channels
+and 50 and up in narrow ones; on a wall charger 56 and up again. The glitch count still tells them apart: of 33,944 looks
+at wide channels with noise 40 to 49 and a level under 6 dB over the floor, none had a glitch count under 21 (`REG_4D`).
+Of 2.7 million VHF looks 1,194 were 6 dB or more over the floor with noise 40 to 49 and glitches under 21, which only
+the higher limit lets through (16 an hour); 7,600 passed the stock limit too.
+
 **Filter sets** (V0.04 routine `0x01E46AEE`, V0.05 `0x01E46AE4`; the four calls are in the init `0x01E4701C`, which runs
 at power-on, and nothing writes these registers again: 217 RF writes after boot, over band changes and a PTT, touched
 none). Each of the four calibration bytes picks one of eight sets with its low 3 bits, read as it stands (no check of

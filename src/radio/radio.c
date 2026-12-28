@@ -778,7 +778,8 @@ static void squelch_levels(void)
 	s_auto_open = o;
 	/* NRFB's stock noise limits on VHF (40 to open) cut up strong voice: police 12 dB over the noise read 45 in the narrow
 	 * filter and was open 5 % of the time. Its chip (0x4829) keeps to REG_4F as written, and 50 and 55 opened on all of
-	 * it and never on noise. Not on UHF: noise alone reads 47 there, on VHF 58 to 66 (one radio, 2026-12-23). */
+	 * it and never on noise. Not on UHF: noise alone reads 47 there, on VHF 58 to 66 with the
+	 * cable in and 44 up without, where the glitch limit keeps it shut (one radio, 2026-12-26). */
 	s_auto_raised = false;
 	if (gVfo.squelch == SQUELCH_AUTO && band_of(gVfo.freq) == BAND_VHF && (BK4819_ReadRegister(BK4819_REG_4F) & 0x7Fu) < 50u) {
 		BK4819_WriteRegister(BK4819_REG_4F, 55u << 8 | 50u);

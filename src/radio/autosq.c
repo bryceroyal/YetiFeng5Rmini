@@ -11,6 +11,8 @@
 #define LOOK_OVER  8u            /* a look 4 dB over the earlier ones is a hit, as RADIO_ProbeHit's HIT_OVER_NOISE */
 #define FLOOR_LOW  70            /* -125 dBm */
 #define LOOK_LOW   60u           /* -130 dBm */
+#define LOOK_UNDER 28u           /* noise reads 7 to 10 dB less in a look than when tuned to: no floor is 14 dB over it */
+#define AGAIN      500u          /* looks between two stops on signals a stop did not open on: 3 % of a scan at most */
 #define HELD_STEP  6000u         /* ms of a carrier in a step of the state */
 
 /* What is known of a channel, 16 bits (all 0: nothing). The levels are rounded up or down by chance, so that small steps
@@ -43,6 +45,10 @@ static uint32_t s_rand;
 static int16_t  s_hit_ch;
 static uint32_t s_hit;           /* the fast scan's last hit, until the squelch opens on it */
 static uint16_t s_hit_level;
+static uint8_t  s_hit_was;       /* what the looks there read before it, 0 = not known */
+static uint8_t  s_top;           /* tuned to a hit: the most its noise can be */
+static bool     s_again;         /* the hit is such a second stop */
+static uint16_t s_again_wait;
 
 void AUTOSQ_Init(void)
 {
@@ -61,6 +67,10 @@ void AUTOSQ_Init(void)
 	s_held_ms = 0;
 	s_hit = NONE;
 	s_hit_level = 0;
+	s_hit_was = 0;
+	s_top = 255;
+	s_again = false;
+	s_again_wait = 0;
 	s_near = 0;
 	s_ch = s_hit_ch = -1;
 }
@@ -140,8 +150,10 @@ static void keep(void)
 	int32_t floor;
 	uint16_t w;
 
-	if (s_key == NONE || (s_n < 4u && s_held_ms < 1000u))
+	if (s_key == NONE)
 		return;
+	if (s_n < 4u && s_held_ms < 1000u && (!s_mixed || s_ch < 0 || get(s_ch, s_key) >> 13))
+		return;                          /* too short; but a signal and nothing known: the band's noise stands in */
 	/* a scan hears a carrier a few seconds a visit: these add up by chance too */
 	held = (s_held_ms + chance(8192) * HELD_STEP / 8192u) / HELD_STEP;
 	floor = (s_level + (int32_t)chance(512)) / 512 - FLOOR_LOW / 2;
@@ -159,6 +171,7 @@ void AUTOSQ_Tune(uint32_t freq, bool narrow, uint8_t band, bool toned)
 	uint16_t w;
 
 	s_wait = AUTOSQ_WAIT;
+	s_top = s_hit == key && s_hit_was && s_hit_was < 255u - LOOK_UNDER ? (uint8_t)(s_hit_was + LOOK_UNDER) : 255u;
 	if (key == s_key && ch == s_ch)
 		return;
 	keep();
@@ -178,6 +191,8 @@ void AUTOSQ_Tune(uint32_t freq, bool narrow, uint8_t band, bool toned)
 		s_level = ((int32_t)(w & 63u) * 2 + FLOOR_LOW) * 256;
 		s_n = state == 1u ? 4u : FIRST;
 		s_held_ms = (uint16_t)(state < 2u ? 0 : (state - 2u) * HELD_STEP);
+		if (state < 3u && s_level > (int32_t)s_top * 256)      /* a call was taken for the noise once */
+			s_level = (int32_t)s_top * 256;
 	}
 }
 
@@ -227,6 +242,9 @@ bool AUTOSQ_Sample(uint16_t rssi, uint8_t noise, uint8_t noise_open, bool open, 
 			}
 		} else
 			toward(rssi, (int32_t)rssi * 256 > s_level ? 6 : 5);
+		/* a call can read as noisy as this for a moment; the looks before it know better */
+		if (s_level > (int32_t)s_top * 256 && was <= (int32_t)s_top * 256)
+			s_level = (int32_t)s_top * 256;
 	} else {                              /* something is there, too weak to open */
 		s_mixed = true;
 		if ((int32_t)rssi * 256 < s_level)
@@ -277,6 +295,20 @@ static uint8_t look_ref(int16_t ch, uint32_t key, uint32_t freq, bool *own)
 	return (uint8_t)(s_near / 8u);
 }
 
+/* A stop where the squelch did not open leaves the signal's level behind as the usual one, so that a scan does not stop on
+ * the same thing every time. But a call that failed once was then passed over until its carrier dropped (2026-12-26). So
+ * what is still 6 dB over the floor gets another stop now and then; a carrier that was learned is its own floor. */
+static bool once_more(int16_t ch, uint32_t key, uint8_t was, uint16_t rssi)
+{
+	uint16_t w = get(ch, key);
+	uint32_t o = (w & 63u) * 2u + (uint32_t)FLOOR_LOW + AUTOSQ_MARGIN;
+
+	if (s_again_wait || !(w >> 13) || was < o || rssi < o || chance(2))
+		return false;
+	s_again_wait = AGAIN;
+	return true;
+}
+
 /* noise was read: a quarter of the way for its own, an eighth for the neighbours' */
 static void look_noise(int16_t ch, uint32_t key, uint32_t freq, uint8_t was, bool own, uint16_t rssi)
 {
@@ -297,13 +329,19 @@ int AUTOSQ_Look(uint32_t freq, bool narrow, uint16_t rssi)
 
 	if (rssi > 255u)
 		rssi = 255u;
-	if (s_hit != NONE)                    /* the last hit came to nothing: that level is what is there without a call */
+	if (s_hit != NONE) {                  /* the last hit came to nothing: that level is what is there without a call */
 		look_put(s_hit_ch, s_hit, s_hit_level);
+		keep();                          /* the floor heard at that stop, for once_more */
+	}
 	s_hit = NONE;
+	if (s_again_wait)
+		s_again_wait--;
 	was = look_ref(ch, key, freq, &own);
 	if (!was)
 		return -1;
-	if (rssi >= was + LOOK_OVER) {
+	s_again = rssi < was + LOOK_OVER && once_more(ch, key, was, rssi);
+	if (s_again || rssi >= was + LOOK_OVER) {
+		s_hit_was = s_again ? 0 : was;
 		s_hit = key;
 		s_hit_ch = ch;
 		s_hit_level = rssi;
@@ -320,7 +358,7 @@ bool AUTOSQ_LookAgain(uint32_t freq, bool narrow, uint16_t rssi)
 	bool own;
 	uint8_t was = look_ref(ch, key, freq, &own);
 
-	if (!was || rssi >= was + LOOK_OVER)
+	if (!was || s_again || rssi >= was + LOOK_OVER)
 		return true;
 	s_hit = NONE;                        /* only noise: the level before stays, with this one in it */
 	look_noise(ch, key, freq, was, own, rssi);
@@ -333,6 +371,7 @@ void AUTOSQ_LookWas(uint32_t freq, bool narrow, uint16_t rssi, bool hit)
 	int16_t ch = channel_at(freq);
 
 	if (hit) {
+		s_hit_was = 0;
 		s_hit = key;
 		s_hit_ch = ch;
 		s_hit_level = rssi;
