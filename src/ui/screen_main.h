@@ -9,6 +9,8 @@
  * NAME + FREQ puts a memory name above its frequency. Built-in 9x12 glyphs keep channel names
  * on one line; 6x6 supporting text leaves room for the frequency and status in NAME + FREQ.
  *
+ * RX METER DBM puts the level as a number ("-87") over a bar 2 pixels high where the S-meter's bars are.
+ *
  * A side with nothing on it now shows how long ago it was last heard where its receive icon and S-meter would be.
  *
  * The app fills a UiMain_t with what should be on screen and calls UI_MainDraw; only what changed is drawn again
@@ -24,6 +26,7 @@ enum { UI_STATE_IDLE = 0, UI_STATE_RX = 1, UI_STATE_TX = 2 };
 enum { UI_TONE_NONE = 0, UI_TONE_CTCSS = 1, UI_TONE_DCS = 2 };
 
 #define UI_METER_BARS 7
+#define UI_DBM_NONE   1
 #define UI_MIC_SEGS   12   /* segments of the microphone meter on the bottom line while transmitting */
 
 typedef struct {
@@ -46,6 +49,8 @@ typedef struct {
 	char     since[5];      /* how long ago something was heard there: "42S", "5M", "2H"; "" = not since power-on */
 	bool     since_new;     /* less than a minute */
 	int8_t   meter;         /* 0..UI_METER_BARS bars lit; -1 = this side isn't tuned now, no meter */
+	int16_t  dbm;           /* RX METER DBM: the level, below 0, shown over a thin bar in the meter's place; UI_DBM_NONE =
+	                         * nothing received, blank; 0 = the bars */
 } UiSide_t;
 
 typedef struct {

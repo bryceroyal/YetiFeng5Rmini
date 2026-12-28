@@ -151,7 +151,31 @@ static void draw_meter(uint8_t y, int8_t lit, uint8_t state, int8_t was, uint8_t
 	}
 }
 
+/* RX METER DBM: the number instead of the bars, over a thin bar of -125 dBm and up, 3 dB a pixel. The transmitter's
+ * meter stays bars. The rows end at 10: the name's area below starts at 11 and is cleared with it. */
+#define DBM_X 102u
+static bool numbers(const UiSide_t *s) { return s->dbm && s->state != UI_STATE_TX; }
 
+static void draw_dbm(const UiSide_t *s, uint8_t y)
+{
+	char b[5];
+	unsigned n = 0, v = s->dbm < 0 ? (unsigned)-s->dbm : 0, w = v >= 125u ? 0 : v <= 53u ? 24u : (125u - v) / 3u;
+
+	ST7735S_FillRect(DBM_X, y, (uint8_t)(LCD_WIDTH - DBM_X), 10, COLOR_BG);
+	if (!v)
+		return;
+	b[n++] = '-';
+	if (v >= 100u)
+		b[n++] = (char)('0' + v / 100u % 10u);
+	b[n++] = (char)('0' + v / 10u % 10u);
+	b[n++] = (char)('0' + v % 10u);
+	b[n] = 0;
+	UI_PrintString(b, (uint8_t)(LCD_WIDTH - 1u - 6u * n), y, COLOR_RX, COLOR_BG, 1);
+	if (w)
+		ST7735S_FillRect(DBM_X + 1u, (uint8_t)(y + 8), (uint8_t)w, 2, COLOR_RX);
+	if (w < 24u)
+		ST7735S_FillRect((uint8_t)(DBM_X + 1u + w), (uint8_t)(y + 8), (uint8_t)(24u - w), 2, COLOR_FAINT);
+}
 
 /* the time since the last reception goes where the icon and the meter are, while there is nothing to show there */
 static bool ago(const UiSide_t *s) { return s->since[0] && s->state == UI_STATE_IDLE && s->meter <= 0; }
@@ -401,9 +425,9 @@ static void draw_side(const UiMain_t *v, uint8_t n, bool full)
 		UI_PrintPadded(s->label[0] ? s->label : "VFO", 14, (uint8_t)(y + 2),
 		               s->tx_shown && s->channel_name ? COLOR_RX : active ? COLOR_TEXT : COLOR_DIM, COLOR_BG, 12);
 	}
-	bool a = ago(s), changed = full || a != ago(o);
+	bool a = ago(s), num = numbers(s), changed = full || a != ago(o) || num != numbers(o);
 	if (changed)
-		ST7735S_FillRect(91, (uint8_t)(y + 1), 37, 9, COLOR_BG);
+		ST7735S_FillRect(91, (uint8_t)(y + 1), 37, 10, COLOR_BG);
 	if (a && (changed || differ(s->since, o->since) || s->since_new != o->since_new))
 		draw_ago(s, (uint8_t)(y + 2));
 	if (!a && (changed || s->state != o->state)) {
@@ -413,7 +437,10 @@ static void draw_side(const UiMain_t *v, uint8_t n, bool full)
 			UI_DrawIcon(s->state == UI_STATE_TX ? &ICON_STATE_TX : &ICON_STATE_RX, 92, (uint8_t)(y + 1),
 			            s->state == UI_STATE_TX ? COLOR_TX : COLOR_RX, COLOR_BG);
 	}
-	if (!a && (changed || s->meter != o->meter || s->state != o->state))
+	if (!a && num) {
+		if (changed || s->dbm != o->dbm)
+			draw_dbm(s, (uint8_t)(y + 1));
+	} else if (!a && (changed || s->meter != o->meter || s->state != o->state))
 		draw_meter((uint8_t)(y + 1), s->meter, s->state, changed ? -1 : o->meter, o->state);
 
 	bool text_changed = (active && s_scroll_changed) || full || typed != typing || active != was || s->freq != o->freq

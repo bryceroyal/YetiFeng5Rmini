@@ -287,6 +287,12 @@
 #ifndef TR_MIC_METER
 #define TR_MIC_METER "MIC METER" /* max 17 */
 #endif
+#ifndef TR_RX_METER
+#define TR_RX_METER "RX METER" /* max 17 */
+#endif
+#ifndef TR_BARS
+#define TR_BARS "BARS" /* max 10 */
+#endif
 #ifndef TR_AWAKE_LED
 #define TR_AWAKE_LED "AWAKE LED" /* max 17 */
 #endif

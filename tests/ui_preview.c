@@ -156,12 +156,16 @@ static int meter_walk(void)
 		for (int step = 0; step < 3000; step++) {
 #define RND(n) (((rng = rng * 1103515245u + 12345u) >> 16) % (unsigned)(n))
 			UiSide_t *u = &v.side[RND(4) ? v.active : v.active ^ 1u];
-			switch (RND(8)) {
+			switch (RND(9)) {
 			case 0: u->state = (uint8_t)RND(3); break;
 			case 1: v.mic = (uint8_t)(RND(4) ? 1u + RND(UI_MIC_SEGS + 1) : 0u); break;
 			case 2: strcpy(v.bottom, RND(2) ? "TX 0:12" : "TX 1:02:33"); break;
 			case 3: if (!RND(6)) v.active ^= 1u; break;
 			case 4: strcpy(u->since, RND(3) ? "" : "2M"); break;
+			case 5:              /* RX METER: the bars, a number (-40 to -139), or nothing received; a name over a frequency too */
+				u->dbm = RND(3) ? (int16_t)-(int)(40u + RND(100)) : RND(2) ? UI_DBM_NONE : 0;
+				if (!RND(4)) { u->name_freq = u->channel_name = !u->name_freq; strcpy(u->big, u->name_freq ? "CITY PD DSP" : ""); }
+				break;
 			default: u->meter = (int8_t)((int)RND(UI_METER_BARS + 2) - 1); break;
 			}
 #undef RND
@@ -203,6 +207,34 @@ int main(int argc, char **argv)
 	UI_MainDraw(&v, true);
 	snprintf(path, sizeof path, "%s/main_idle.ppm", dir);
 	dump(path);
+	for (int k = 0; k < 6; k++) {            /* RX METER DBM: a signal, a weak one, a strong one, a scan's stop, one side, bars */
+		static const int16_t DBM[] = { -87, -103, -51, -78, -87, -87 };
+		UiMain_t d;
+		UiSide_t *a = &d.side[0], *o = &d.side[1];
+		int bars = (DBM[k] + 125) / 9;
+
+		memset(&d, 0, sizeof d);
+		side(a, k == 3 ? 14600000u : 15500000u, k == 3 ? "100 FAVORITE" : "240 FAVORITE", k == 3 ? UI_TONE_CTCSS : UI_TONE_NONE, k == 3 ? "100.0" : "");
+		strcpy(a->big, k == 3 ? "RPT 1" : "CITY PD DSP");
+		side(o, 15100000u, "202 FAVORITE", UI_TONE_NONE, "");
+		strcpy(o->big, "AREA SO DSP");
+		a->name_freq = a->channel_name = o->name_freq = o->channel_name = true;
+		a->narrow = k != 3; o->narrow = true;
+		a->shift = k == 3;
+		a->squelch = o->squelch = 10;
+		a->state = UI_STATE_RX;
+		a->meter = (int8_t)(bars > UI_METER_BARS ? UI_METER_BARS : bars);
+		a->dbm = k == 5 ? 0 : DBM[k];
+		strcpy(o->since, "5M");
+		d.scan = d.scan_hold = k == 3;
+		d.single = k == 4;
+		strcpy(d.battery_text, "7.9V");
+		d.bottom_color = COLOR_DIM;
+		UI_MainDraw(&d, true);
+		snprintf(path, sizeof path, "%s/main_dbm_%d.ppm", dir, k);
+		dump(path);
+	}
+	UI_MainDraw(&v, true);
 	{
 		/* channel mode with names (DISPLAY: NAME), as app.c side_view fills it: the name large, number and frequency small */
 		UiMain_t n;

@@ -52,6 +52,10 @@ While you transmit, a level bar for the microphone sits to the right of the TX t
 MIC METER in the TRANSMIT section turns it off.
 
 A side with nothing on it shows how long ago it was last heard: `42S` in green, then minutes and hours.
+RX METER in the SYSTEM section picks what stands beside the speaker sign while something is received: BARS, or
+DBM, the level as a number (`-87`) over a thin bar. With the monitor open the number is the noise. It is the
+radio chip's own reading, not a calibrated one, so two radios can differ by some dB.
+
 The radio keeps the last 48 channels and frequencies heard until it is switched off, and the HEARD app
 lists them.
 

@@ -281,7 +281,9 @@ static int ch_next(int n, int dir)       /* CHANNEL_Next, within the active side
 #define MODE_REC (STORE_LO + 8u * 32u)
 static uint8_t  s_display[2];            /* logical modes; stock display bytes remain 0..2 */
 static uint8_t  s_skip_time;             /* 0 session, 1/2/3 = 5/10/15 minutes; MODE_REC 27-28 */
-static bool     s_one;                   /* WATCH MODE SINGLE VFO: the main screen shows the active side only (MODE_REC 25) */
+static bool     s_one;                   /* WATCH MODE SINGLE VFO: the main screen shows the active side only (MODE_REC 25 bit 0) */
+static uint8_t  s_rx_dbm;                /* RX METER: 0 bars, 1 the level in dBm (MODE_REC 25 bit 7: an older system with it set reads SINGLE VFO as off;
+                                          * bit 1 is a watch mode of the SQ3A fork's) */
 static uint16_t s_mode[2];               /* each side's mode now: the VFO's, or its channel's */
 static uint16_t s_vfo_mode[2];           /* each side's VFO mode, kept in MODE_REC */
 static uint16_t s_dw_said;               /* the mode "DW PAUSED" was said for */
@@ -418,7 +420,10 @@ static void mode_load(void)
 	{
 		uint8_t v[2];
 		EXTFLASH_Read(MODE_REC + 25u, v, sizeof v);
-		s_one = v[1] == 'V' && v[0] == 1u;
+		if (v[1] != 'V' || (v[0] & 0x7Eu))
+			v[0] = 0;
+		s_one = (v[0] & 1u) != 0;
+		s_rx_dbm = v[0] >> 7;
 		EXTFLASH_Read(MODE_REC + 27u, v, sizeof v);
 		s_skip_time = v[1] == 'T' && v[0] <= 3u ? v[0] : 0u;
 	}
@@ -609,6 +614,7 @@ static bool cw_shown(void) { return false; }
  * draws what changed. */
 static UiMain_t s_view;
 static int8_t   s_meter_kept = -1;       /* the active side's meter while dual watch looks at the other side */
+static int16_t  s_dbm_kept;              /* ... and its level */
 
 /* RSSI to 0..7 bars: about -125 dBm and up, 9 dB a bar. Only while there is a signal (the chip's squelch result,
  * RADIO_Carrier): on a radio (2026-11-24) the noise floor alone lit 2-3 bars, which read as a signal. */
@@ -619,6 +625,42 @@ static int8_t meter_bars(void)
 	if (!RADIO_Carrier())
 		return 0;
 	return (int8_t)(n < 0 ? 0 : n > UI_METER_BARS ? UI_METER_BARS : n);
+}
+
+/* RX METER DBM: the level as a number, the mean of a quarter of a second so that it can be read, and a step of 1 dB only
+ * when the mean has moved by all of it. While something is received or the monitor is open (then it is the noise). */
+static int16_t level_dbm(void)
+{
+	static uint32_t at, freq;
+	static uint32_t sum;
+	static uint16_t n;
+	static int16_t  shown;               /* 0: nothing now */
+	uint32_t raw = RADIO_Rssi();
+
+	if (!s_rx_dbm)
+		return 0;
+	if (!raw || (RADIO_State() != RADIO_RX_OPEN && !RADIO_Carrier())) {
+		shown = 0;
+		return UI_DBM_NONE;
+	}
+	if (!shown || freq != gVfo.freq) {   /* the first reading at once */
+		freq = gVfo.freq;
+		at = gAppsUptimeMs;
+		sum = n = 0;
+		shown = (int16_t)((int)(raw / 2u) - 160);
+	}
+	sum += raw;
+	n++;
+	if (gAppsUptimeMs - at >= 250u) {
+		int d = (int)(sum / n) - 320 - 2 * shown;   /* half dB */
+		if (d >= 2 || d <= -2)
+			shown = (int16_t)(shown + d / 2);
+		at = gAppsUptimeMs;
+		sum = n = 0;
+	}
+	if (shown > -1)
+		shown = -1;                      /* 0 is "the bars" */
+	return shown;
 }
 
 static void copy_text(char *d, const char *s, unsigned n)
@@ -750,6 +792,7 @@ static void side_view(UiSide_t *u, uint8_t n, const Vfo_t *vf, bool mr, int ch, 
 	}
 	u->state = UI_STATE_IDLE;
 	u->meter = -1;
+	u->dbm = 0;
 	since_text(u, vf->freq, mr ? ch : -1);
 }
 
@@ -917,14 +960,20 @@ static void main_view(UiMain_t *v)
 		UiSide_t *u = &v->side[tuned];
 		u->state = st == RADIO_TX ? UI_STATE_TX : st == RADIO_RX_OPEN ? UI_STATE_RX : UI_STATE_IDLE;
 		u->meter = st == RADIO_TX ? UI_METER_BARS : meter_bars();
+		u->dbm = level_dbm();
 		if (BCAST_On()) {                /* broadcast FM playing: its own level */
 			u->state = UI_STATE_RX;
 			u->meter = BCAST_Bars(UI_METER_BARS);
+			u->dbm = 0;
 		}
-		if (!s_peek)
+		if (!s_peek) {
 			s_meter_kept = u->meter;
-	} else
+			s_dbm_kept = u->dbm;
+		}
+	} else {
 		v->side[s_active].meter = s_meter_kept;   /* a 100 ms look at the other side: keep the meter still */
+		v->side[s_active].dbm = s_dbm_kept;
+	}
 
 	v->entry[0] = 0;
 	if (s_entry_len) {
@@ -1094,6 +1143,7 @@ typedef struct {
 static bool mode_save(void);
 static unsigned watch_mode(void);
 static const char *const L_ONOFF[] = { TR_OFF, TR_ON };
+static const char *const L_RXMETER[] = { TR_BARS, "DBM" };
 /* WATCH MODE: the stock setting says whether both sides are watched, s_one whether only one is shown. A system or a
  * programmer that turns dual watch on shows both again: nothing is ever heard from a side that is not on the screen. */
 static const char *const L_WATCH[] = { TR_SINGLE_VFO, TR_SINGLE_WATCH, TR_DUAL_WATCH };
@@ -1184,6 +1234,7 @@ static const SetItem_t SET_ITEMS[] = {
 	CHOICES(TR_AWAKE_LED,  &s_awake_led,       2, L_ONOFF),           /* row 33: the green LED blinks every 5 s while the radio is awake */
 	CHOICES(TR_SKIP_TIME,  &s_skip_time,       4, L_SKIP_TIME),       /* row 34: applies to newly skipped entries */
 	CHOICES(TR_BRIGHTNESS, &gBacklightLevel,   BACKLIGHT_LEVELS, L_BRIGHT),  /* row 35 */
+	CHOICES(TR_RX_METER,   &s_rx_dbm,          2, L_RXMETER),         /* row 36: the main screen's S-meter, or the level as a number */
 };
 #undef NUMBER
 #undef BUTTON
@@ -1228,7 +1279,7 @@ static const uint8_t SEC_CH[] = { M_FREQ, M_CHNAME, M_RXTONE, M_TXTONE, M_SHIFT,
                                   M_STEP, M_SQL, M_SCANADD, M_CHSAVE, M_CHDEL };
 static const uint8_t SEC_SCAN[] = { M_AB, M_MEM, M_DW, M_SCAN, M_SCANMODE, M_SCANLO, M_SCANHI, M_TSCAN, M_TSCANSAVE, M_ZONE, SI(34) };
 static const uint8_t SEC_TX[] = { SI(2), SI(3), SI(4), SI(5), SI(6), SI(7), SI(8), SI(9), SI(10), SI(11), SI(12), SI(32) };
-static const uint8_t SEC_SYS[] = { M_VOL, SI(31), SI(1), SI(0), SI(35), SI(15), SI(16), M_BATT, M_BSAVE, M_SLEEP, SI(30), SI(33), M_SLEEPNOW, SI(13), M_LOCKPTT, SI(28),
+static const uint8_t SEC_SYS[] = { M_VOL, SI(31), SI(1), SI(0), SI(35), SI(15), SI(16), SI(36), M_BATT, M_BSAVE, M_SLEEP, SI(30), SI(33), M_SLEEPNOW, SI(13), M_LOCKPTT, SI(28),
                                    SI(14), M_NAME, M_BTNMAP, M_TASKS, M_HOME,
 #if KEYTEST_ENABLE
                                    M_KEYTEST,
@@ -1362,7 +1413,7 @@ static bool mode_save(void)
 	for (unsigned i = 0; i < K_COUNT; i++)
 		r[17u + i] = s_key_sub[i];       /* which of the app's shortcuts */
 	r[17u + K_COUNT] = 'S';
-	r[25] = s_one;
+	r[25] = (uint8_t)((s_one ? 1u : 0u) | (s_rx_dbm ? 0x80u : 0u));
 	r[26] = 'V';
 	r[27] = s_skip_time;
 	r[28] = 'T';

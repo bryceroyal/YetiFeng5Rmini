@@ -24,7 +24,7 @@ static ScanSkip_t s_skip;
 static uint16_t s_vfo_mode[2], s_mode[2];
 static uint8_t s_display[2];
 static bool store_fail;
-static uint8_t s_zone[2], s_skip_time, s_active, s_entry_len;
+static uint8_t s_zone[2], s_skip_time, s_rx_dbm, s_active, s_entry_len;
 static bool s_one, s_mr, gAppsFlashOk = true, s_wait_release;
 static int s_ch, s_screen;
 static char s_ch_name[17], message[32];
@@ -79,6 +79,18 @@ static void keys(KEY_Code_t k, unsigned ms, bool ptt) {
     for (unsigned i = 0; i < ms; i += APP_TICK_MS) { now += APP_TICK_MS; eq_tick(ptt); }
 }
 int main(void) {
+    /* RX METER shares byte 25 with SINGLE VFO */
+    for (unsigned k = 0; k < 4; k++) {
+        s_one = k & 1u; s_rx_dbm = (uint8_t)(k >> 1);
+        assert(mode_save() && record[25] == ((k & 1u) | (k & 2u) << 6) && record[26] == 'V');
+        s_one = !s_one; s_rx_dbm ^= 1u;
+        mode_load();
+        assert(s_one == (k & 1u) && s_rx_dbm == k >> 1);
+    }
+    record[25] = 2; mode_load(); assert(!s_one && !s_rx_dbm);      /* SQ3A's MULTIWATCH VFO-B */
+    record[25] = 255; mode_load(); assert(!s_one && !s_rx_dbm);
+    record[25] = 1; record[26] = 0; mode_load(); assert(!s_one && !s_rx_dbm);
+    memset(record, 0, sizeof record); s_one = false; s_rx_dbm = 0; writes = 0;
     gVfo.squelch = 8;                    /* squelch by key: 9, AUTO, no further, and back */
     key_action(KA_SQL_UP);
     assert(gVfo.squelch == 9 && !strcmp(message, "SQUELCH 9"));

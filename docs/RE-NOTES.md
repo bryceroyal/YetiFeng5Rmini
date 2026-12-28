@@ -1202,6 +1202,12 @@ Stock V0.27's `uboot.boot` (ENC key `0xFFFF`; 16-byte bank header, one bank of 8
 | `sub_00004D8A` | finds the app: CRC16 of the flash header, of the `app_dir_head` entry (and `app_dir_head2`), and of the 30-byte `app_area_head` entry at flash `0x3000`; takes the run address `0x01E00100` from it |
 | The app's data CRC | never checked: the app slot's bytes may differ from the entry's CRC |
 
+## RX METER record
+
+RX METER uses bit 7 of `MODE_REC` byte 25, beside SINGLE VFO in bit 0 (byte 26 is the marker `V`). With any of the bits
+1 to 6 set both read as off: forks have other uses for them (SQ3A: 2 is MULTIWATCH VFO-B). A system without RX METER
+reads the byte as SINGLE VFO only when it is 1, so with DBM saved it shows both sides until WATCH MODE is chosen again.
+
 ## Skip duration record
 
 Temporary skip uses bytes 27–28 of the existing 32-byte `MODE_REC`: duration selector 0–3, then marker `T`.

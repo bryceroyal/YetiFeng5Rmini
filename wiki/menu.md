@@ -102,6 +102,7 @@ start. Then the Bluetooth apps. [Bluetooth](bluetooth.md) has the detail.
 | BRIGHTNESS | 100 %, 50 %, 25 %, 10 % | How bright the screen's light is. Apps can set their own while they are open |
 | SHOW A AS | NAME, CH #, FREQ, NAME + FREQ | What side A shows for a channel. NAME + FREQ (the default) shows the name above its frequency |
 | SHOW B AS | NAME, CH #, FREQ, NAME + FREQ | The same for side B |
+| RX METER | BARS, DBM | What stands beside the speaker sign while something is received: bars, or the level in dBm |
 | BATTERY | ICON, PERCENT, VOLTS | What the status bar shows |
 | BAT SAVE | OFF, 1:1, 1:2, 1:4 | After ten seconds idle the receiver listens 100 ms, then rests for n times that |
 | SLEEP | OFF, 1 to 30 min, 1 and 2 hours | Turns the screen and the receiver off when nothing happens |
