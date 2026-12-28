@@ -56,6 +56,9 @@ void         RADIO_Init(void);
 void         RADIO_Apply(void);            /* after any change to gVfo */
 void         RADIO_Tick(void);             /* every 10 ms: squelch */
 bool         RADIO_ToneHeard(void);        /* the receive tone is heard (true with no receive tone) */
+/* for the squelch log (app/sqlog.h), once when it closed or was left, stop: at a scan stop that did not open. Bits 0-2 why,
+ * 3-5 how often the sound was cut and came back, 8-15 the level heard (dBm + 160), 16-22 noise, 23-30 the level now. A stop with no more than noise: SQ_NOTHING */
+uint32_t     RADIO_SqEnd(bool stop);
 bool         RADIO_Carrier(void);          /* a signal is there (squelch or RSSI), whether or not its tone matches */
 char         RADIO_DtmfPoll(void);         /* a DTMF character heard, or 0 */
 bool         RADIO_CwKey(bool tone, uint16_t level, uint16_t *raw);   /* CW keyed on receive (radio/morse.h) */

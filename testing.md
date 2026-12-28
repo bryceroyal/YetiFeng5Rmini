@@ -246,6 +246,7 @@ Erasing an apps area another firmware left data in (a radio that says `memory in
 - [ ] SQUELCH AUTO: a repeater whose carrier stays up is found by the scan within a few seconds, also when the first stop on it moves on; two radios scanning side by side stop on the same calls
 - [ ] SQUELCH AUTO with a long scan list (over 100 channels): after a few passes it stops on nothing no more often than with 50 channels
 - [ ] SQUELCH AUTO: a VFO scan over a whole band: as fast as a channel scan, no repeated stops on noise, stops on calls
+- [ ] Squelch log (needs the RADIO DIAG app, SQUELCH page): a call shows with its length and GONE; one the TIME scan left shows LEFT; the list is still there after a scan of some hours
 - [ ] SQUELCH AUTO: a new channel list written over the cable; the channels start fresh and are learned again
 - [ ] Main screen: keys, the signal bars, TX and a call show at once (what is shown is now worked out every 20 ms, not every 2)
 - [ ] Send a power-on picture from the page while the radio is in use: the picture is whole, and channels and settings are as before (one 4 KB buffer is shared now)

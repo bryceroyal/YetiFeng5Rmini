@@ -20,6 +20,7 @@
 #include "app/light.h"
 #include "app/rf.h"
 #include "app/serial.h"
+#include "app/sqlog.h"
 #include "app/serialguard.h"
 #include "app/apptx.h"
 #include "app/scratch.h"
@@ -2561,6 +2562,11 @@ static uint8_t s_scan_map[CHANNEL_COUNT / 8u + 1u] __attribute__((section(".ram2
 static uint8_t s_scan_zone[CHANNEL_COUNT / 8u + 1u];
 static bool s_scan_fallback;
 static uint16_t s_scan_wait;             /* ms waited for a tone on a carrier */
+#if SQ_LOG                                   /* for the squelch log (app/sqlog.h) */
+static uint32_t s_sq_from, s_sq_id;      /* when the squelch opened (0: it is closed), and where */
+static uint32_t s_stop_id;               /* where the scan stopped: its own, as the call it left may not be logged yet */
+static bool     s_sq_stop;               /* the scan has stopped there and the squelch has not opened yet */
+#endif
 /* Session channel bitmap and a shared 10-slot pool for VFO skips / timed channels.
  * Keep map/f/n in the scan's hot path; timer work runs separately once a second. */
 static ScanSkip_t s_skip;
@@ -2696,12 +2702,21 @@ static void scan_hop(void)
 		return;
 	}
 	if (!s_sweep) {
+#if SQ_LOG
+		if (s_sq_stop && s_stop_id == SQLOG_Id(s_mr ? s_ch : -1, gVfo.freq))
+			SQLOG_Add(s_stop_id, RADIO_SqEnd(true), gAppsUptimeMs, gAppsUptimeMs);
+		s_sq_stop = false;
+#endif
 		RADIO_ProbeBegin();
 		s_sweep = true;
 	}
 	for (int i = 0; i < SWEEP_N && s_sweep; i++) {
 		if (!scan_next() || bc_mode(&gVfo) || RADIO_ProbeHit()) {
 			sweep_end();                 /* tuned in full: the squelch decides */
+#if SQ_LOG
+			s_sq_stop = !bc_mode(&gVfo);
+			s_stop_id = SQLOG_Id(s_mr ? s_ch : -1, gVfo.freq);
+#endif
 			SCAN_Found(!bc_mode(&gVfo) && gVfo.mod != MOD_USB && !RADIO_IsAm());
 		}
 	}
@@ -3237,8 +3252,21 @@ static void heard_tick(void)
 	const Side_t *o = &s_side[s_active ^ 1u];
 	int16_t ch = (int16_t)(s_peek ? (o->mr ? o->ch : -1) : s_mr ? s_ch : -1);
 	Reception_t *h = &s_heard.h[0];
+	bool open = RADIO_State() == RADIO_RX_OPEN && !RADIO_MonitorOn() && gVfo.squelch;
 
-	if (RADIO_State() != RADIO_RX_OPEN || RADIO_MonitorOn() || !gVfo.squelch) {
+#if SQ_LOG
+	if (open != (s_sq_from != 0)) {
+		if (open) {
+			s_sq_from = gAppsUptimeMs | 1u;
+			s_sq_id = SQLOG_Id(ch, gVfo.freq);
+			s_sq_stop = false;
+		} else {
+			SQLOG_Add(s_sq_id, RADIO_SqEnd(false), s_sq_from, gAppsUptimeMs);
+			s_sq_from = 0;
+		}
+	}
+#endif
+	if (!open) {
 		ms = 0;
 		return;
 	}

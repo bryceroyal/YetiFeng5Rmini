@@ -1,4 +1,5 @@
 /* Open-UV5R-Mini: the radio core. See radio/radio.h. */
+#include "app/sqlog.h"
 #include "lang/lang.h"
 #include "radio/ax25.h"
 #include "radio/radio.h"
@@ -46,6 +47,7 @@ static uint8_t s_tone_count, s_tone_miss;     /* debounce of the receive tone */
 static bool s_tone_heard;
 static void squelch_levels(void);
 static void auto_fast(bool on);
+static uint8_t s_closed, s_gaps, s_level;    /* for the squelch log (app/sqlog.h): why it closed, the sound cut and back, the level heard */
 /* the end of a transmission (squelch tail): the audio cut ahead of the squelch closing, see tail_cut() */
 static bool     s_cut;
 static uint16_t s_sig_avg;                    /* the RSSI of what is being heard, 8ths */
@@ -913,6 +915,8 @@ static void tail_cut(bool sq)
 	if (sq) {                            /* the chip says a signal is there: a dip is not the station gone */
 		if (!s_cut)                      /* held while cut: the level a station has to come back to */
 			s_sig_avg = s_sig_avg ? (uint16_t)(s_sig_avg - s_sig_avg / 8u + s_rssi) : (uint16_t)(s_rssi * 8u);
+		if (!faded)                      /* the level before it went, not what the average falls to with it */
+			s_level = (uint8_t)(s_sig_avg / 16u);
 		s_gone = faded ? (s_gone < 255u ? (uint8_t)(s_gone + 1u) : s_gone) : 0;
 		if (s_gone >= TAIL_WEAKER_TICKS) {
 			s_sig_avg = (uint16_t)(s_rssi * 8u);
@@ -928,10 +932,28 @@ static void tail_cut(bool sq)
 		cut = s_gone >= 3u;
 	}
 	if (cut != s_cut) {
+		if (!cut && s_gaps < 7u)
+			s_gaps++;
 		s_cut = cut;
 		if (!s_beep_ms)
 			audio(true);
 	}
+}
+
+uint32_t RADIO_SqEnd(bool stop)
+{
+	uint32_t r = s_closed | (uint32_t)s_gaps << 3, now = s_rssi / 2u & 0xFFu, level = s_level;
+	uint8_t o, c;
+
+	if (stop) {
+		sq_levels(&o, &c);
+		if (s_rssi < o)                  /* it was only noise the scan stopped at */
+			return SQ_NOTHING;
+		r = gVfo.rx_tone && !s_tone_heard && RADIO_Carrier() ? SQ_STOP_TONE : SQ_STOP;
+		level = now;
+	} else if (!s_closed)                /* left: the receiver is somewhere else by now */
+		return r | level << 8;
+	return r | level << 8 | (BK4819_ReadRegister(0x65) & 0x7Fu) << 16 | now << 23;
 }
 
 void RADIO_Tick(void)
@@ -994,6 +1016,7 @@ void RADIO_Tick(void)
 			s_close_count = 0;
 			s_cut = false;
 			s_gone = 0;
+			s_closed = s_gaps = 0;
 			s_sig_avg = (uint16_t)(s_rssi * 8u);
 			if (!s_beep_ms)
 				audio(true);
@@ -1002,6 +1025,9 @@ void RADIO_Tick(void)
 		tail_cut(sq);
 		s_close_count = !sq ? s_close_count + 1 : 0;
 		if (s_close_count >= 15 || !s_tone_heard) {         /* 150 ms of quiet, or the tone gone */
+			uint8_t o, c;
+			sq_levels(&o, &c);
+			s_closed = s_rssi < c ? SQ_GONE : s_tone_heard ? SQ_NOISE : SQ_TONE;
 			s_state = RADIO_RX;
 			s_open_count = 0;
 			s_cut = false;

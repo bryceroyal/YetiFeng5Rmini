@@ -10,6 +10,7 @@
 #include "app/memory.h"
 #include "app/rf.h"
 #include "app/serial.h"
+#include "app/sqlog.h"
 #include "app/zone.h"
 #include "app/menu.h"
 #include "app/monitor.h"
@@ -178,6 +179,9 @@ static const struct {
 	{ SYS_FEATURE_MEMORY, &MEMORY_FEATURE },
 	{ SYS_FEATURE_ZONE, &ZONE_FEATURE },
 	{ SYS_FEATURE_THEME, &THEME_FEATURE },
+#if SQ_LOG
+	{ SYS_FEATURE_SQLOG, &SQLOG_FEATURE },
+#endif
 #if MON_ENABLE
 	{ SYS_FEATURE_MENU, &MENU_FEATURE },
 #endif

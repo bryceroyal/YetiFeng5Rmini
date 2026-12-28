@@ -23,7 +23,7 @@ def main():
                         os.path.join(ROOT, 'tests', 'feature_host.c'),
                         os.path.join(ROOT, 'src', 'app', 'input.c'),
                         os.path.join(ROOT, 'src', 'app', 'serial.c'),
-                        os.path.join(ROOT, 'src', 'module', 'feature.c'), '-o', exe],
+                        os.path.join(ROOT, 'src', 'module', 'feature.c'), os.path.join(ROOT, 'src', 'app', 'sqlog.c'), '-o', exe],
                        env=env, capture_output=True, text=True)
     if r.returncode != 0:
         print(r.stdout + r.stderr)
