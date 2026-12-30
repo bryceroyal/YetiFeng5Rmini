@@ -103,6 +103,7 @@ static void ms1(void)
 }
 extern "C" {
 void MON_Line(const char *s) { (void)s; }
+extern "C" void MON_Event(const char *, const char *) {}
 RadioState_t RADIO_State(void) { return RADIO_RX; }
 void RADIO_ProbeBegin(void) {} void RADIO_ProbeEnd(void) {} void RADIO_Apply(void) { rg[0x3F] = 0; }
 void RADIO_ProbeListen(uint32_t f) { rg[0x47] = f ? 0x6140 : 0x6040; }

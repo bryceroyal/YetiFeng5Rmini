@@ -188,6 +188,8 @@ static void rx_squelch_reset(void)
 	s_cut = false;
 }
 
+bool gRadioNoSpeaker;
+
 /* The amplifier pops when it is switched, and the volume knob is before it, so it can't turn that down: at VOLUME 0 the
  * amplifier stays off (tried on a radio, 2026-12-28; leaving it on between calls made the scan's looks heard as a buzz) */
 static void audio(bool open)
@@ -197,7 +199,7 @@ static void audio(bool open)
 	BK4819_SetAF(open && !s_cut ?
 		(s_overlay || gVfo.mod == MOD_USB ? BK4819_AF_BB2 : RADIO_IsAm() ? BK4819_AF_AM : BK4819_AF_FM) :
 		BK4819_AF_MUTE);
-	IO_Amp(AUDIO_RX, open && gVfo.volume);
+	IO_Amp(AUDIO_RX, open && gVfo.volume && !gRadioNoSpeaker);
 	IO_LedRx(open);
 }
 
@@ -876,7 +878,7 @@ static bool auto_tick(bool open)
 	bool sq = gVfo.squelch == SQUELCH_AUTO && s_demod != D_USB;
 
 	if (sq) {
-		noise = (uint8_t)(BK4819_ReadRegister(0x65) & 0x7Fu);
+		noise = BK4819_GetNoise();
 		open = auto_own(noise) || open;
 	}
 	if (open)
@@ -929,7 +931,14 @@ static void beep_end(void)
  *
  * The level is compared with what has been heard, never with REG_78's open level: on a radio (2026-12-05) the RSSI
  * read a step or more under that level with a strong signal, and a 100 ms compare against it muted the whole signal.
- * The average is held while the audio is cut, so a station that comes back is heard at once. */
+ * The average is held while the audio is cut, so a station that comes back is heard at once.
+ *
+ * FM noise (REG_65) says it first. Measured on a radio (2026-12-28, a steady -90 dBm station left in one step, tests/tail_app.c):
+ * 16 with the station, 66 to 71 within 4 ms and 55 to 66 from then on; the level is down in 4 ms too, but the chip's squelch
+ * closes only after 56 ms. And where the empty channel's level is over the open level, the level alone never cut: the noise
+ * played until the squelch closed, over 200 ms. So noise with the level down at the squelch is the end, at the first reading
+ * (below). On NRFB an empty channel can read 43 to 50 (2026-12-30: 9 ends at -90 dBm, all muted within 20 ms all the same); a
+ * limit of 42 chopped weak fading stations in a calculation, for 10 ms less at most. */
 #define TAIL_LOSS_TICKS 10u
 #define TAIL_WEAKER_TICKS 60u
 #define TAIL_DOWN 12u                        /* 6 dB */
@@ -943,7 +952,7 @@ static void tail_cut(bool sq)
 	sq_levels(&o, &c);
 	/* 6 dB down to where the squelch opens or under it, and the noise of no signal: gone, at the first reading. All three:
 	 * a voice's peaks can read as noisy, and in a fast fade (driving) they come with a level far down, but not that far. */
-	noisy = s_demod == D_FM && s_rssi + TAIL_DOWN <= s_sig_avg / 8u && s_rssi < o + 2u && (BK4819_ReadRegister(0x65) & 0x7Fu) >= TAIL_NOISE;
+	noisy = s_demod == D_FM && s_rssi + TAIL_DOWN <= s_sig_avg / 8u && s_rssi < o + 2u && BK4819_GetNoise() >= TAIL_NOISE;
 	faded = s_demod == D_FM && s_rssi + 16u <= s_sig_avg / 8u;   /* 8 dB under what has been heard */
 	drop = faded && s_rssi < o;
 	if (sq) {                            /* the chip says a signal is there: a dip is not the station gone */
@@ -988,7 +997,7 @@ uint32_t RADIO_SqEnd(bool stop)
 		level = now;
 	} else if (!s_closed)                /* left: the receiver is somewhere else by now */
 		return r | level << 8;
-	return r | level << 8 | (BK4819_ReadRegister(0x65) & 0x7Fu) << 16 | now << 23;
+	return r | level << 8 | (uint32_t)BK4819_GetNoise() << 16 | now << 23;
 }
 
 void RADIO_Tick(void)

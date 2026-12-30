@@ -54,6 +54,10 @@ void AUTOSQ_LookReal(void) {}
 uint32_t SYSTEM_Ms(void) { return clock_ms; }
 static bool bc_mode(const Vfo_t *v) { return v->freq < 10800000u; }
 static void sweep_end(void) { s_sweep = false; }
+static uint16_t s_mode_run;              /* an app as the mode of the channel the scan stopped on */
+static uint32_t s_mode_try;
+static unsigned mode_stops;
+static void mode_stop(void) { s_mode_run = 0; mode_stops++; }
 
 /* ---- the receiver: signals by frequency, and a count of the looks by channel */
 static uint32_t on[16];
@@ -224,6 +228,13 @@ static void corners(void)
 	CHECK(!SCAN_Active(), "no channel");
 	clear(); put(0, 14600000, 0); begin(1); count(); passes(5);
 	CHECK(looks[0] >= 5, "one channel");
+
+	/* a mode ran on the channel the scan stopped on: the next hop ends it, once, and the scan goes on */
+	clear();
+	put(0, 14600000, 0); put(10, 14200000, 1);
+	begin(1); s_mode_run = 7; s_mode_try = 99; mode_stops = 0;
+	passes(2);
+	CHECK(mode_stops == 1 && !s_mode_run && !s_mode_try && looks[10], "the mode ended %u times", mode_stops);
 }
 
 /* any list, any signals: a channel alone or first is looked at in each pass, any other at least one pass in 8 and, when

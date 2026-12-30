@@ -434,6 +434,8 @@
 	goto APP_AtBoot
 	.balign 4
 	goto FMRX_Seek
+	.balign 4
+	goto FMRX_Source
 /* a function this build leaves out: a module calling it gets 0 back */
 	.section .text.api_none,"ax"
 	.weak APPS_FormatMhz
@@ -866,5 +868,7 @@ FMRX_Mirror:
 APP_AtBoot:
 	.weak FMRX_Seek
 FMRX_Seek:
+	.weak FMRX_Source
+FMRX_Source:
 	r0 = 0
 	rts

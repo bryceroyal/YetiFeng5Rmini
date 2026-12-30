@@ -46,6 +46,8 @@ static int level(void) { return rssi + 2 * gain_db(regs[0x13]); }
 static int jump;                         /* so many readings are 20 dB up, and then no more */
 uint16_t BK4819_GetRSSI(void) { if (jump) { jump--; return (uint16_t)(rssi + 40); } return front ? (uint16_t)(level() < 0 ? 0 : level() > 511 ? 511 : level()) : rssi; }
 uint16_t BK4819_GetVoiceLevel(void) { return 0; }
+uint8_t BK4819_GetNoise(void) { return (uint8_t)(regs[0x65] & 0x7Fu); }
+static int sq_late;                      /* the chip's squelch still says open for so many reads */
 static uint16_t reg78;
 /* the chip's squelch as REG_0C bit 1: opens at REG_78's high byte, closes below its low byte */
 static bool chip_sq;
@@ -55,6 +57,10 @@ static int sq_reads;                     /* times the squelch bit was read from 
 bool BK4819_SquelchOpen(void)
 {
 	sq_reads++;
+	if (sq_late > 0) {
+		sq_late--;
+		return chip_sq = true;
+	}
 	if (noise)
 		return chip_sq = false;
 	if (chip_sq ? rssi < (reg78 & 0xFFu) : rssi >= (reg78 >> 8))
@@ -577,6 +583,26 @@ int main(void)
 		rssi = 0;
 		ticks(20);
 		CHECK(RADIO_State() == RADIO_RX && af == BK4819_AF_MUTE, "level 0: closed");
+		regs[0x65] = 47;
+		rssi = (uint16_t)(open_at + 2u);
+		ticks(20);
+		for (int i = 0; i < 200 && af == BK4819_AF_FM; i++) {   /* a weak station: noisy, and the level goes up and down */
+			regs[0x65] = (uint16_t)(44 + i * 7 % 13);
+			rssi = (uint16_t)(open_at + 2 - i % 3);
+			ticks(1);
+		}
+		CHECK(af == BK4819_AF_FM && RADIO_State() == RADIO_RX_OPEN, "a weak, noisy station is not chopped");
+		rssi = 180;
+		regs[0x65] = 20;
+		ticks(60);
+		sq_late = 6;                               /* gone, and the chip's squelch still open */
+		rssi = open_at;
+		regs[0x65] = 66;
+		ticks(1);
+		CHECK(af == BK4819_AF_MUTE && RADIO_State() == RADIO_RX_OPEN, "muted before the chip's squelch closes");
+		rssi = 20;
+		ticks(20);
+		sq_late = 0;
 		regs[0x65] = was65;
 		rssi = 20;
 		ticks(20);

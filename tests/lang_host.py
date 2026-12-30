@@ -41,5 +41,17 @@ for name in sorted(f for f in os.listdir(LANG) if f not in ('lang.h', 'ru.h')):
         if not ok:
             fails += 1
             print('FAIL %s %s' % (name, why))
+# a fallback inside another word's #ifndef is skipped by every translation that has that word (issue 344)
+depth = 0
+for line in open(os.path.join(LANG, 'en.h'), encoding='utf-8'):
+    depth += line.startswith('#if') - line.startswith('#endif')
+    if line.startswith('#if') and depth > 1:
+        fails += 1
+        print('FAIL en.h nested: %s' % line.strip())
+for name in sorted(f for f in os.listdir(LANG) if f.endswith('.h') and f not in ('en.h', 'lang.h')):
+    keys = [l.split()[1] for l in open(os.path.join(LANG, name), encoding='utf-8') if l.startswith('#define TR_')]
+    for key in sorted({k for k in keys if keys.count(k) > 1}):
+        fails += 1
+        print('FAIL %s %s is defined twice' % (name, key))
 print('lang_host: %s' % ('%d FAILED' % fails if fails else 'all passed'))
 sys.exit(fails != 0)

@@ -6,12 +6,15 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 APPS = os.environ.get('UV5R_APPS') or os.path.join(os.path.dirname(ROOT), 'UV-5R-Mini-Apps')
 files = [f for e in ('c', 'cpp', 'h', 'hpp') for f in glob.glob(os.path.join(APPS, '*', '*.' + e))]
 text = {f: open(f, encoding='utf8', errors='replace').read() for f in files if os.path.basename(f) != 'wirecheck.h'}
-uses = sorted({os.path.basename(os.path.dirname(f)) for f, s in text.items() if re.search(r'\bWIRE_Start\(|analog_stream\(PIN_WIRE', s)})
+uses = sorted({os.path.basename(os.path.dirname(f)) for f, s in text.items() if re.search(r'\b(?:WIRE_Start|APP_RxStart|wv_start)\(|analog_stream\(PIN_WIRE', s)})
 have = {os.path.basename(os.path.dirname(f)): open(f, 'rb').read().replace(b'\r\n', b'\n') for f in files if os.path.basename(f) == 'wirecheck.h'}
 if not have:
     print('wirecheck_host: skipped (no apps checkout with wirecheck.h)')
     sys.exit(0)
-miss = [d for d in uses if d not in have]
+OWN = {'sstv', 'softtnc',      # they read the DAC's output themselves on systems before RX AUDIO, and show their input and its level
+       'p25p2e',               # the same check, inside p25p2e.c: an app has at most 24 files
+       'audiolink'}            # passes on the sound of the input the system picked
+miss = [d for d in uses if d not in have and d not in OWN]
 print('apps that read the wire:', ' '.join(uses))
 assert not miss, 'without the check: %s' % miss
 assert len(set(have.values())) == 1, 'the copies of wirecheck.h differ'

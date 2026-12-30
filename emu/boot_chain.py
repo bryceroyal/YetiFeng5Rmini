@@ -272,6 +272,8 @@ def main():
                     ext[c.R[0] + k & wrap] &= v
             ret(0)
 
+        phone = [0]
+
         def serve_line():
             print('.', flush=True)           # nothing left: the next line
             line = sys.stdin.readline()
@@ -310,6 +312,10 @@ def main():
             if line.startswith('DTMF '):     # DTMF D123D: heard, while there is a signal
                 dtmf[:] = ['0123456789ABCD*#'.index(x) for x in line[5:].strip()]
                 line = ''
+            if line.startswith('READ '):     # READ name n: n bytes of the variable of that name, #read name hex
+                w = line.split()
+                print('#read %s %s' % (w[1], bytes(bus.read(sysm[w[1]], int(w[2]))).hex()), flush=True)
+                line = ''
             if line.startswith('LCD'):        # LCD: #lcd, SYSTEM_Ms's count, and 128x128 RGB565 hex, or same
                 lcd = m.lcd
                 px = b''.join(struct.pack('>128H', *lcd.ram[y][32:160]) for y in range(128))
@@ -318,6 +324,9 @@ def main():
                 line = ''
             if line.startswith('FSK '):      # FSK hex: a packet at the BK4819's modem, as a transmitter's FIFO had it
                 fsk[:] = [bytes.fromhex(line[4:]), -2]
+                line = ''
+            if line.startswith('PHONE '):    # PHONE 1/0, with --bt: a phone is on the Bluetooth link
+                phone[0] = int(line[6:])
                 line = ''
             if a.ble_link and line.startswith('UART '):
                 if not cable_paused:
@@ -400,6 +409,13 @@ def main():
                 m.observe[sysm[n]] = f
         bt = [0]
 
+        def bt_reserve(c):                       # an app with RAM of its own opens: the controller stops
+            if bt[0]:
+                print('#bt 0', flush=True)
+            bt[0] = 0
+            print('#reserve', flush=True)
+            ret()
+
         def bt_init(c):                          # the serial link, or an app's own links
             if bool(c.R[0]) != bool(bt[0]):
                 print('#bt %d' % bool(c.R[0]), flush=True)
@@ -407,7 +423,7 @@ def main():
             ret()
         if a.bt:                                 # no controller: on and off only
             for n, f in (('BT_Init', bt_init), ('BT_Raw', lambda c: (bt_init(c), ret(1))), ('BTLE_IsOn', lambda c: ret(int(bool(bt[0])))), ('BT_LeScanStart', lambda c: ret(1)), ('BT_LeScanStop', lambda c: ret()),
-                         ('BT_LePoll', lambda c: ret(0)), ('BTLE_Tick', lambda c: ret()), ('malloc', lambda c: ret(0x4000)),
+                         ('BT_LePoll', lambda c: ret(0)), ('BTLE_Tick', lambda c: ret()), ('BTLE_Reserve', bt_reserve), ('BT_IsConnected', lambda c: ret(phone[0])), ('malloc', lambda c: ret(0x4000)),
                          ('free', lambda c: ret())):
                 m.observe[sysm[n]] = f
         bk = {}

@@ -5,14 +5,14 @@ tools. The idea is the same as the UV-K5's open firmware: a radio you can change
 
 ## Flash it from your browser
 
-**[Open the web flasher](https://megathelegend.github.io/Open-UV5R-Mini/flash.html)** in Chrome or Edge on a computer. Pick the apps
+**[Open the web flasher](https://megathelegend.github.io/Open-UV5R-Mini/flash.html)** in Firefox, Chrome or Edge on a computer. Pick the apps
 you want, plug in the K1 cable, and it builds the firmware and puts it on the radio. There is nothing to install. After that,
 [the Apps page](https://megathelegend.github.io/Open-UV5R-Mini/remote.html#apps) adds, updates and removes apps over the cable or
 Bluetooth, and you can [make your own](docs/MAKE-APPS.md) there too.
 
 **If you like the project, please star this repo.** It helps other people with this radio find it.
 
-**Release 1.0.28 is not a finished radio.** Our build runs on one radio: screen,
+**Release 1.0.29 is not a finished radio.** Our build runs on one radio: screen,
 every key, receive and squelch, transmit, the apps, FM broadcast and the Bluetooth scanner were each checked on it.
 Much else is tested on the PC only ([docs/ROADMAP.md](docs/ROADMAP.md) says
 which). No build is known to be safe to flash. Before you try it, read [docs/TESTING.md](docs/TESTING.md) and be
@@ -96,7 +96,7 @@ The stock files are unofficial copies shared by a third party, the same ones
 | Classic Bluetooth (headphones, speakers, a serial port), off by default | a small base behind `ENABLE_BT_CLASSIC` (a switch on the web builder): seen by the assistant with a PC and an ESP32 speaker, no person confirmed it, not with a phone ([docs/BLUETOOTH-CLASSIC.md](docs/BLUETOOTH-CLASSIC.md)) |
 | Updates in parts into a running radio (single apps, system patches) by cable or Bluetooth; task manager ([docs](docs/PATCH-UPDATE.md)) | **used on a radio** |
 | Apps added later kept in the external flash | since 1.0.8; PC- and emulator-tested only |
-| Apps with their own web page | an Open button and `!open` command, full screen pages; DECK and WEB DEMO in the apps repository. PC and emulator tested only ([docs/WEB-APPS.md](docs/WEB-APPS.md)) |
+| Apps with their own web page | an Open button and `!open` command, full screen pages; PAGER, DECK and WEB DEMO in the apps repository. PC and emulator tested only ([docs/WEB-APPS.md](docs/WEB-APPS.md)) |
 | Features on the web page's Radio tab | changes the `features.mk` switches of the radio's system and sends the patch; emulator and browser tested, not on a radio |
 | An app started at power-on (`APP_AtBoot`) | one app starts in the background at power-on; written, not tried on a radio |
 | Apps up to 48 KB, and apps that play sound (decoded P25 and NXDN voice) | since 1.0.10; PC- and emulator-tested only |

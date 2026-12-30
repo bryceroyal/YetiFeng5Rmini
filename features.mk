@@ -69,7 +69,7 @@ ENABLE_APP_WEATHER  ?= 1
 # HEARD: the last receptions, with how long and how long ago (src/app/heard.c).
 ENABLE_APP_HEARD    ?= 1
 # FM broadcast radio, 64-108 MHz through the speaker (src/app/fmradio.c, src/platform/jl_sdk/fmrx.c). Needs JieLi's
-# FM and DAC libraries from their public SDK in build/sdk/ (sh tools/sdk/fm_libs.sh <sdk clone>); without them it is
+# FM and DAC libraries in build/sdk/ (make copies them there from third_party/jieli/); without them it is
 # left out with a warning. The image then holds JieLi's closed (Apache-2.0) library code: docs/THIRD-PARTY.md.
 ENABLE_APP_FM       ?= 1
 ifeq ($(ENABLE_APP_FM),1)
@@ -88,7 +88,7 @@ endif
 
 # The BLE backend: Bluetooth Low Energy scanning and advertising on JieLi's own controller library, run from our
 # main loop (src/platform/jl_sdk/bt_le.c, bt_glue.c), only while a Bluetooth app uses it. Needs build/sdk/btctrler.a
-# (sh tools/sdk/fm_libs.sh <sdk clone>) and the FM radio's glue (ENABLE_APP_FM); without them the build has no
+# (from third_party/jieli/) and the FM radio's glue (ENABLE_APP_FM); without them the build has no
 # Bluetooth (src/bt/bt_none.c) and the Bluetooth apps say so. Closed (Apache-2.0) library code: docs/THIRD-PARTY.md.
 ENABLE_BT_LE        ?= 1
 # Only paired phones and PCs may use the Bluetooth serial link (BT SERIAL, BT CHIRP, installing apps over Bluetooth):

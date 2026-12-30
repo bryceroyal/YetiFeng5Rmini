@@ -31,6 +31,7 @@
 #include "platform/jl_sdk/fmtx.h"
 #endif
 #include "radio/radio.h"
+#include "app/audiolink.h"
 #include "radio/rds.h"
 #include "ui/screen_apps.h"
 #include "driver/system.h"
@@ -583,11 +584,12 @@ static void draw_main(bool full)
 				UI_PrintString(t, (uint8_t)(64u - 6u * (n - a)), 74, COLOR_TEXT, COLOR_BG, 2);
 			}
 		}
-		if (changed(P_TEXT, sum_str(1, s_f.rt), full)) {
-			unsigned n = FONT_Length(s_f.rt);
+		const char *rt = AUDIO_On() ? TR_RDS_PAUSED : s_f.rt;   /* Listen stops the decoder: say so */
+		if (changed(P_TEXT, sum_str(1, rt), full)) {
+			unsigned n = FONT_Length(rt);
 			if (n < 21u)                     /* a short text in the middle, a long one from edge to edge */
 				ST7735S_FillRect(0, 91, LCD_WIDTH, 8, COLOR_BG);
-			UI_PrintString(s_f.rt, (uint8_t)(64u - 3u * n), 91, COLOR_INFO, COLOR_BG, 1);
+			UI_PrintString(rt, (uint8_t)(64u - 3u * n), 91, COLOR_INFO, COLOR_BG, 1);
 		}
 	}
 	h = (uint16_t)(now + 2);
@@ -1117,7 +1119,7 @@ static AppsResult_t tick(bool full)
 			rds_text();
 			redraw = true;
 		}
-		if (s_rt_len > 21u && (s_rt_ms = (uint16_t)(s_rt_ms + APP_TICK_MS)) >= 400u) {
+		if (s_rt_len > 21u && !AUDIO_On() && (s_rt_ms = (uint16_t)(s_rt_ms + APP_TICK_MS)) >= 400u) {
 			s_rt_ms = 0;
 			s_rt_off = (uint8_t)((s_rt_off + 1u) % (s_rt_len + 3u));
 			rt_window();

@@ -130,7 +130,7 @@ Each needs a demodulator or a game loop; most are a few kilobytes of logic plus 
 | 7.4 | Signal Finder, Spectrum3D | partial | GLASS (UV-5R-Mini-Apps); not on a radio |
 | 7.5 | ToneCall | have | TONECALL (UV-5R-Mini-Apps); not on a radio |
 | 7.6 | APRS RX, TX, Edit, DIGI (Bell 202 AFSK 1200, AX.25) | partial | MENU → APPS → APRS: position beacon (AFSK from the BK4819's tone generator), receive through its FSK modem, heard list, settings with the call sign typed (ROADMAP 3.14); no digipeating; PC-tested only |
-| 7.7 | POCSAG RX | partial | PAGER (UV-5R-Mini-Apps): 512, 1200 and 2400 bit/s through the BK4819's FSK modem, no wire; FLEX with the wire. PC and emulator only, no page read on a radio yet |
+| 7.7 | POCSAG RX | partial | PAGER (UV-5R-Mini-Apps): POCSAG 512, 1200 and 2400 bit/s and FLEX from the receive audio, with or without the wire, or POCSAG by the BK4819's FSK modem (key 9); a web page lists the messages. PC and emulator only, no page read on a radio yet |
 | 7.8 | ACARS RX (2400 bit/s AM-MSK) | todo | AM audio sampled fast enough |
 | 7.9 | AIS RX (discriminator at 38.4 kHz) | todo | raw discriminator samples from the BK4819 |
 | 7.10 | ATIS, ATIS DSC RX | todo | FSK / DSC decoding |

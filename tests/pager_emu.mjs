@@ -68,7 +68,7 @@ const lamp = await r.row('LAMP PRESS');
 await putSetting(r, lamp.id, (await readOptions(r, lamp)).indexOf('PAGER'));
 await r.key('LAMP'); await r.wait(600);
 check(/app PAGER/.test(await r.state()), 'PAGER opens');
-await r.key('MENU'); await r.wait(500);
+await r.key('9'); await r.key('MENU'); await r.wait(500);      // 9: the chip's modem; receive audio is tests/pager_audio_host.py
 const count = async () => (await r.cmd('app s')).join(' ');
 const bk = async a => /([0-9A-F]{4})\s*$/i.exec((await r.cmd('bk ' + a))[0])?.[1].toUpperCase();
 check(await bk('58') === '03F1' && await bk('72') === '3065' && await bk('5A') === 'AAAA' && await bk('5D') === 'FFE0', 'the modem is on: 1200 bits/s, waiting for a preamble');
@@ -80,16 +80,24 @@ r.hear(page(77, 3, 'A SECOND ONE'));
 await r.wait(3000);
 s = await count();
 check(/ syn 2 .* pages 2$/.test(s), 'and another one: ' + s);
+// the web page's question (pager-decoder/web/main.ts): the list's number and how many, then the pages after the one it had
+let w = await r.cmd('app w 0 0');
+const list1 = /^w (\d+) 2 1 \d+ 0 CHIP$/.exec(w[0])?.[1];
+check(list1 && /^g 1 \d+ 0 1200 3 0 1234567$/.test(w[1]) && w[2] === 't |TEST PAGE FROM THE EMULATOR|' && /^g 2 \d+ 0 1200 3 0 77$/.test(w[3]) && w[4] === 't |A SECOND ONE|', 'the web page gets both: ' + w.join(' / '));
+w = await r.cmd(`app w ${list1} 1`);
+check(w.length === 3 && /^g 2 /.test(w[1]), 'only the new one when it has the first');
+await r.key('#'); await r.key('UP'); await r.wait(500);   // # is the radio's F key: F and UP is # in an app
+w = await r.cmd(`app w ${list1} 2`);
+check(w.length === 1 && / 0 1 /.test(w[0]) && !w[0].startsWith('w ' + list1 + ' '), 'cleared: another list, empty: ' + w.join(' / '));
 await r.key('EXIT'); await r.key('EXIT'); await r.wait(800);
 check(/screen MAIN/.test(await r.state()) && await bk('58') === '0000', 'EXIT leaves, the modem off');
 const row = await r.row('MODULATION'), list = await readOptions(r, row);
 await putSetting(r, row.id, list.indexOf('POCSAG'));
 await r.wait(3500);
-check(/mode POCSAG/.test(await r.state()) && await bk('58') === '03F1', 'POCSAG runs as the main screen\'s mode');
-r.hear(page(1234567, 3, 'HELLO FROM THE MODE'));
-await r.wait(3000);
-// this emulator gives no text of the screen: what the mode says of a page is in tests/pager_host.py
-check(/mode POCSAG/.test(await r.state()) && await bk('5A') === 'AAAA' && await bk('59') === '1008', 'it runs on after a page, waiting for the next preamble');
+const steps = async () => Number(/up_ms (\d+)/.exec(await r.state())[1]);
+check(/mode POCSAG/.test(await r.state()) && await bk('58') === '0000', 'POCSAG runs as the main screen\'s mode, by receive audio: the chip\'s modem is off');
+const before = await steps(); await r.wait(3000);
+check(/mode POCSAG/.test(await r.state()) && await steps() > before, 'and it runs on');
 await putSetting(r, row.id, list.indexOf('FM'));
 await r.wait(1500);
 check(!/mode POCSAG/.test(await r.state()) && await bk('58') === '0000', 'FM: it stops, the modem off');

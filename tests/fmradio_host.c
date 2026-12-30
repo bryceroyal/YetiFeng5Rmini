@@ -57,6 +57,7 @@ char    *APPS_PutInt(char *b, int v) { return b + sprintf(b, "%d", v); }
 uint32_t APP_FmKhz(void) { return set_khz10 * 10u; }
 uint8_t  APP_FmVolume(void) { return 10; }
 void     APP_SetFm(uint32_t khz, uint8_t vol) { set_khz10 = (uint16_t)(khz / 10u); (void)vol; }
+bool     AUDIO_On(void) { return false; }      /* Listen on the Remote page: off */
 void     BCAST_ClockCheck(void) {}
 static bool diag_on;
 void     FMDIAG_Last(char d[3][22]) { (void)d; }
