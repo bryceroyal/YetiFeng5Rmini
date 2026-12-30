@@ -49,7 +49,7 @@ bool SETTINGS_DecodeVfo(const uint8_t rec[32], StockVfo_t *v)
 	v->tx_tone = TONE_Normalise((uint16_t)(rec[10] | rec[11] << 8));
 	v->power = rec[16] ? 1 : 0;
 	v->narrow = (rec[17] & 0x40u) != 0;
-	v->step = rec[19] <= 8 ? rec[19] : 4;
+	v->step = rec[19] == 0 && rec[30] == SETTINGS_STEP_833 ? 9 : rec[19] <= 8 ? rec[19] : 4;
 	v->rx_only = (rec[31] & 0xF0u) == 0xB0u && (rec[31] & 0x0Fu) <= SQUELCH_AUTO;
 	v->squelch = ((rec[31] & 0xF0u) == 0xA0u || v->rx_only) && (rec[31] & 0x0Fu) <= SQUELCH_AUTO ? rec[31] & 0x0Fu : SETTINGS_NO_SQUELCH;
 	return true;
@@ -154,7 +154,11 @@ void SETTINGS_EncodeVfo(uint8_t rec[32], const StockVfo_t *v)
 	rec[14] = (uint8_t)((rec[14] & ~0x60u) | (v->shift > 0 ? 0x20u : v->shift < 0 ? 0x40u : 0u));
 	rec[16] = v->power ? 1 : 0;
 	rec[17] = (uint8_t)((rec[17] & ~0x40u) | (v->narrow ? 0x40u : 0u));
-	rec[19] = v->step;
+	rec[19] = v->step <= 8u ? v->step : 0;      /* stock's list ends at 8 */
+	if (v->step == 9u)
+		rec[30] = SETTINGS_STEP_833;
+	else if (rec[30] == SETTINGS_STEP_833)
+		rec[30] = 0xFF;
 	if (v->squelch <= SQUELCH_AUTO)                /* else the byte stays as it was (0xFF from stock) */
 		rec[31] = (uint8_t)((v->rx_only ? 0xB0u : 0xA0u) | v->squelch);
 	put_digits(rec + 20, 7, v->offset / 10u);
