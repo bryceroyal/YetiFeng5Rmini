@@ -183,6 +183,8 @@ calibration and VOX works as stock (stock VOX setting; the mic level on PA1). Tr
 
 For finding out why a call was cut or missed, the system keeps a record of each time the squelch opened: when, on which channel or frequency, for how long, how strong, and why it closed. The reasons are: the signal went, the noise check closed it with the level still there, the receive tone was missing for 200 ms, or the radio went elsewhere with it open (a scan in TIME mode does after 5 seconds, a key, transmitting). A scan stop with more than noise there where the squelch never opened is a record too, with or without a wrong receive tone. Calls left and found again within 5 seconds, and stops at the same places in turn, are one record with a count.
 
+A scan stop where the noise reading (REG_65) is 50 or more and the squelch did not open is only counted, for each 2 minutes of the last 2 hours. In a noisier place there are hundreds of them, and they pushed the calls out of the list.
+
 The last 128 are kept, 8 bytes each, in RAM until the radio is switched off. Nothing is written to the flash. A record is made only when something of this happens; between those the cost is one comparison a tick. `src/app/sqlog.h` has the format, and an app gets it with `SYS_Feature(SYS_FEATURE_SQLOG, 1)`. The system itself does not show it: that is for a diagnostic app. `-DSQ_LOG=0` leaves it out. Tests: `tests/sqlog_host.py`.
 
 ## Tests on the PC

@@ -1,5 +1,6 @@
 /* Open-UV5R-Mini: the squelch log: each time the squelch opened, for how long and why it closed, and the scan stops
- * where it did not open. For finding out why a call was cut or missed (docs/RADIO.md).
+ * where it did not open. For finding out why a call was cut or missed (docs/RADIO.md). A stop where the noise reading says
+ * that nothing is there is only counted: a noisier place makes hundreds of them, and they pushed the calls out.
  *
  * It is written only when something of that happens: no work between, no chip reads while a signal is heard, nothing in
  * the flash. The last SQLOG_N are in RAM until the radio is switched off. Nothing here makes text of them: the RADIO
@@ -15,6 +16,9 @@
 #endif
 
 #define SQLOG_N 128u                          /* a power of two */
+#define SQLOG_NOISE    50u                    /* REG_65 at a stop that did not open: from here on it was noise */
+#define SQLOG_SPANS    64u                    /* counts of those, one for each SQLOG_SPAN_MS */
+#define SQLOG_SPAN_MS  120000u
 
 /* why it ended */
 enum { SQ_LEFT = 0,                           /* the radio went elsewhere with it open: the scan, a key, transmitting */
@@ -36,12 +40,14 @@ _Static_assert(sizeof(SqLog_t) == 8, "an app reads these");
 
 /* for apps: SYS_Feature(SYS_FEATURE_SQLOG, 1). The numbers from 0xF000 are this fork's own, away from the project's */
 #define SYS_FEATURE_SQLOG 0xF001u
-#define SQLOG_FEATURE_REV 1u
+#define SQLOG_FEATURE_REV 2u                  /* 2: noise, span */
 typedef struct {
 	uint16_t size, rev;
 	const SqLog_t  *log;                      /* log[i % n] is record i */
 	const uint16_t *count;                    /* made since power-on: the newest is count - 1 */
 	uint32_t n;
+	const uint8_t  *noise;                    /* noise[s % SQLOG_SPANS]: stops at noise in span s of the uptime, 255 and more: 255 */
+	const uint32_t *span;                     /* the newest span with one; the SQLOG_SPANS - 1 before it are there too */
 } SqLogFeature_t;
 extern const SqLogFeature_t SQLOG_FEATURE;
 

@@ -21,7 +21,7 @@ int main(void)
 	const SqLog_t *e;
 	uint32_t t = 100000u;
 
-	ok(F->size == sizeof *F && F->rev == 1u && F->n == 128u && *F->count == 0, "empty at power-on");
+	ok(F->size == sizeof *F && F->rev == 2u && F->n == 128u && *F->count == 0, "empty at power-on");
 	SQLOG_Add(SQLOG_Id(240, 15400000u), end(SQ_GONE, 2, 107, 66, 78), t, t + 3440u);
 	e = rec(0);
 	ok(*F->count == 1u && (e->a & 0xFFFFu) == 100u && (e->a >> 16 & 1023u) == 240u && (e->a >> 26 & 7u) == SQ_GONE && e->a >> 29 == 2u,
@@ -61,15 +61,35 @@ int main(void)
 	/* steady carriers the scan stops at in turn */
 	n = *F->count;
 	for (unsigned i = 0; i < 30u; i++)
-		SQLOG_Add(i % 3u, end(i % 3u == 2u ? SQ_STOP_TONE : SQ_STOP, 0, 60, 60, 60), t + i, t + i);
+		SQLOG_Add(i % 3u, end(i % 3u == 2u ? SQ_STOP_TONE : SQ_STOP, 0, 60, 40, 60), t + i, t + i);
 	ok(*F->count == n + 3u && rec(0)->a >> 29 == 7u && rec(2)->a >> 29 == 7u, "stops in turn at three carriers: three records, counted to 7");
-	SQLOG_Add(SQLOG_Id(-1, 46250000u), end(SQ_STOP, 0, 60, 60, 60), t, t);
-	SQLOG_Add(SQLOG_Id(-1, 46260000u), end(SQ_STOP, 0, 60, 60, 60), t, t);
-	SQLOG_Add(SQLOG_Id(-1, 46250000u), end(SQ_STOP, 0, 60, 60, 60), t, t);
+	SQLOG_Add(SQLOG_Id(-1, 46250000u), end(SQ_STOP, 0, 60, 49, 60), t, t);
+	SQLOG_Add(SQLOG_Id(-1, 46260000u), end(SQ_STOP, 0, 60, 49, 60), t, t);
+	SQLOG_Add(SQLOG_Id(-1, 46250000u), end(SQ_STOP, 0, 60, 49, 60), t, t);
 	ok(*F->count == n + 5u && rec(1)->a >> 29 == 1u && rec(0)->a >> 29 == 0u, "a VFO scan's stops are told apart by frequency");
 	n = *F->count;
 	SQLOG_Add(5u, end(SQ_NOTHING, 0, 60, 60, 60), t, t);
 	ok(*F->count == n, "a stop at noise only is left out");
+	/* stops at noise: counted by the time, no records */
+	n = *F->count;
+	for (unsigned i = 0; i < 300u; i++)
+		SQLOG_Add(i % 200u, end(SQ_STOP, 0, 68, 50 + i % 20u, 68), 5u * SQLOG_SPAN_MS + i * 100u, 5u * SQLOG_SPAN_MS + i * 100u);
+	for (unsigned i = 0; i < 3u; i++)
+		SQLOG_Add(SQLOG_Id(-1, 15400000u), end(SQ_STOP, 0, 68, 60, 68), 8u * SQLOG_SPAN_MS - 1u, 8u * SQLOG_SPAN_MS - 1u);
+	ok(*F->count == n && *F->span == 7u && F->noise[5] == 255u && F->noise[6] == 0 && F->noise[7] == 3u, "stops at noise make no records: counted for each 2 minutes, to 255");
+	SQLOG_Add(5u, end(SQ_STOP_TONE, 0, 68, 60, 68), t, t);
+	ok(*F->count == n + 1u && F->noise[7] == 3u, "a signal with another tone is a record at any noise");
+	SQLOG_Add(5u, end(SQ_STOP, 0, 68, 60, 68), 0, 69u * SQLOG_SPAN_MS);
+	ok(*F->span == 69u && F->noise[5] == 1u && F->noise[7] == 3u && F->noise[6] == 0, "two hours on: the oldest count is used again");
+	SQLOG_Add(5u, end(SQ_STOP, 0, 68, 60, 68), 0, 5000u * SQLOG_SPAN_MS);
+	{
+		unsigned sum = 0;
+		for (unsigned i = 0; i < SQLOG_SPANS; i++)
+			sum += F->noise[i];
+		ok(sum == 1u, "after days without one the old counts are gone");
+	}
+	SQLOG_Add(5u, end(SQ_STOP, 0, 68, 60, 68), 0, 100u);
+	ok(*F->span == 0 && F->noise[0] == 1u, "and when the uptime starts again from 0");
 	/* it goes round, and over the counter's end */
 	for (unsigned i = 0; i < 70000u; i++)
 		SQLOG_Add(i % 999u, end(SQ_GONE, 0, 90, 60, 70), i * 10u, i * 10u + 100u);

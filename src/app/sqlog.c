@@ -5,8 +5,10 @@
 static SqLog_t  s_log[SQLOG_N];
 static uint16_t s_count;
 static uint32_t s_from, s_end;                /* of the newest: when it began and ended, ms */
+static uint8_t  s_noise[SQLOG_SPANS];
+static uint32_t s_span;
 
-const SqLogFeature_t SQLOG_FEATURE = { sizeof(SqLogFeature_t), SQLOG_FEATURE_REV, s_log, &s_count, SQLOG_N };
+const SqLogFeature_t SQLOG_FEATURE = { sizeof(SqLogFeature_t), SQLOG_FEATURE_REV, s_log, &s_count, SQLOG_N, s_noise, &s_span };
 
 uint32_t SQLOG_Id(int ch, uint32_t freq)
 {
@@ -32,6 +34,15 @@ void SQLOG_Add(uint32_t id, uint32_t end, uint32_t from, uint32_t now)
 
 	if (why == SQ_NOTHING)
 		return;
+	if (why == SQ_STOP && (end >> 16 & 127u) >= SQLOG_NOISE) {
+		uint32_t span = now / SQLOG_SPAN_MS;
+		for (unsigned i = 0; i < SQLOG_SPANS && s_span != span; i++)
+			s_noise[++s_span % SQLOG_SPANS] = 0;
+		s_span = span;
+		if (s_noise[span % SQLOG_SPANS] < 255u)
+			s_noise[span % SQLOG_SPANS]++;
+		return;
+	}
 	if ((id & 0x3FFu) >= 1020u)
 		b = (end & 0xFF00u) | (id & 0xFFFF0000u);
 	if (why == SQ_LEFT || why >= SQ_STOP) {   /* what comes in rows is one record with a count */
