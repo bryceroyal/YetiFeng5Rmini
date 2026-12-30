@@ -48,43 +48,67 @@ static IRQ_HANDLER void timer3_irq(void)
 	T3_CON |= 1u << 14;
 }
 
-static void rest(uint32_t until)
-{
-	bool was = IRQ_GlobalIsOn();
-	uint32_t con = T3_CON, prd = T3_PRD;
+/* Between rest_begin and rest_end Timer 3 is ours; rest_once stops the CPU for that many counts, 10 ms at most, or until
+ * another interrupt. */
+#ifdef SYSTEM_HOST_TEST
+extern void SYSTEM_HostIdle(void);
+#endif
+static uint32_t s_t3_con, s_t3_prd;
+static bool s_irq_was;
 
-	if (!s_rest_irq && !was)             /* every interrupt off first: the bootloader's settings are unknown */
+static bool rest_ok(void) { return gSystemRest && s_timer && !s_rest_bad && !gSystemIdle; }
+
+static void rest_begin(void)
+{
+	s_irq_was = IRQ_GlobalIsOn();
+	s_t3_con = T3_CON;
+	s_t3_prd = T3_PRD;
+	if (!s_rest_irq && !s_irq_was)       /* every interrupt off first: the bootloader's settings are unknown */
 		IRQ_InitKeep();
 	s_rest_irq = true;
 	T3_CON = 1u << 14;
 	IRQ_Request(IRQ_TIMER3, 3, timer3_irq);
-	for (;;) {
-		uint32_t left = until - SYSTEM_Ms();
+}
 
-		if ((int32_t)left <= 0)
-			break;
-		if (left > 10u)
-			left = 10u;                  /* the timer's interrupt ends the idle: no later than the end of the wait */
-		T3_CON = 1u << 14;
-		T3_CNT = 0;
-		T3_PRD = T2_TICKS_PER_SEC / 1000u * left;
-		T3_CON = 1u << 0 | 2u << 2 | 3u << 4;
-		SYSTEM_WatchdogClear();
-		s_rest_mark = REST_MAGIC;
-		if (!was)
-			IRQ_GlobalOn();
+static void rest_once(uint32_t counts)
+{
+	if (counts > T2_TICKS_PER_SEC / 100u)
+		counts = T2_TICKS_PER_SEC / 100u;    /* the timer's interrupt ends the idle: no later than the end of the wait */
+	T3_CON = 1u << 14;
+	T3_CNT = 0;
+	T3_PRD = counts;
+	T3_CON = 1u << 0 | 2u << 2 | 3u << 4;
+	SYSTEM_WatchdogClear();
+	s_rest_mark = REST_MAGIC;
+	if (!s_irq_was)
+		IRQ_GlobalOn();
 #ifdef __PI32V2__
-		__asm__ volatile("idle");
-		__asm__ volatile("csync");
+	__asm__ volatile("idle");
+	__asm__ volatile("csync");
+#elif defined SYSTEM_HOST_TEST
+	SYSTEM_HostIdle();
 #endif
-		if (!was)
-			IRQ_GlobalOff();
-		s_rest_mark = 0;
-	}
+	if (!s_irq_was)
+		IRQ_GlobalOff();
+	s_rest_mark = 0;
+}
+
+static void rest_end(void)
+{
 	IRQ_Free(IRQ_TIMER3);
 	T3_CON = 1u << 14;
-	T3_PRD = prd;
-	T3_CON = (con & ~(1u << 15)) | 1u << 14;
+	T3_PRD = s_t3_prd;
+	T3_CON = (s_t3_con & ~(1u << 15)) | 1u << 14;
+}
+
+static void rest(uint32_t until)
+{
+	uint32_t left;
+
+	rest_begin();
+	while ((int32_t)(left = until - SYSTEM_Ms()) > 0)
+		rest_once(T2_TICKS_PER_SEC / 1000u * (left > 10u ? 10u : left));
+	rest_end();
 }
 #endif
 
@@ -147,11 +171,20 @@ void SYSTEM_WaitUs(uint32_t us)
 	}
 	need = (us * (s_tps / 1000u) + 999u) / 1000u + 1u;   /* one more: the first count may be nearly done */
 	at = (uint16_t)T2_CNT;
+	/* the fast scan waits here most of its time: the CPU rests through it, as between two ticks. The last 0.1 ms in the
+	 * loop, so that the wait is not longer */
+	bool nap = need >= 400u && rest_ok();
+	if (nap)
+		rest_begin();
 	while (got < need) {
+		if (nap && need - got >= 80u)
+			rest_once(need - got - 40u);
 		uint16_t n = (uint16_t)T2_CNT;
 		got += (uint16_t)(n - at);
 		at = n;
 	}
+	if (nap)
+		rest_end();
 	gSystemWaited += got;
 }
 #endif
@@ -213,7 +246,7 @@ void SYSTEM_DelayMs(uint32_t ms)
 void SYSTEM_WaitUntil(uint32_t ms)
 {
 #ifndef CORE_BUILD
-	if (gSystemRest && s_timer && !s_rest_bad && !gSystemIdle)
+	if (rest_ok())
 		rest(ms);
 #endif
 	while ((int32_t)(SYSTEM_Ms() - ms) < 0) {

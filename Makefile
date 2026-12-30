@@ -278,6 +278,7 @@ check:
 	$(PYTHON) tests/toneword_host.py
 	$(PYTHON) tests/scan_candidate_host.py
 	$(PYTHON) tests/tonewait_host.py
+	$(PYTHON) tests/system_wait_host.py
 	$(PYTHON) tests/autosq_host.py
 	$(PYTHON) tests/monitor_host.py
 	$(PYTHON) tests/scanskip_host.py
