@@ -164,7 +164,8 @@ static int tail_mode = -1;     /* -1 none, 0 55 Hz, 1 DCS */
 void BK4819_TailTone(bool dcs, uint8_t level) { (void)level; tail_mode = dcs; }
 void BK4819_Beep(uint16_t hz) { if (hz) { reg30 = 0x0302; beeps++; } }
 void IO_Init(void) {}
-void IO_Amp(uint8_t who, bool on) { (void)who; amp = on; }
+static int amp_ons;
+void IO_Amp(uint8_t who, bool on) { (void)who; amp_ons += on && !amp; amp = on; }
 void IO_LedRx(bool on) { led_rx = on; }
 void IO_LedTx(bool on) { led_tx = on; }
 
@@ -223,6 +224,38 @@ int main(void)
 	rssi = 60;
 	ticks(30);
 	CHECK(RADIO_State() == RADIO_RX && !amp, "closes again");
+	/* VOLUME 0: the amplifier never on for a received signal, by whatever way it opens */
+	{
+		uint8_t v = gVfo.volume;
+
+		CHECK(v, "a volume to start with");
+		gVfo.volume = 0;
+		at(14552000u);
+		amp_ons = 0;
+		rssi = 200;
+		ticks(20);
+		CHECK(RADIO_State() == RADIO_RX_OPEN && led_rx && af == BK4819_AF_FM && !amp, "VOLUME 0: open, the LED on, the amplifier off");
+		rssi = 60;
+		ticks(30);
+		RADIO_Monitor(true);
+		ticks(5);
+		RADIO_Monitor(false);
+		RADIO_ProbeBegin();
+		RADIO_ProbeListen(14552000u);
+		ticks(5);
+		RADIO_ProbeListen(0);
+		RADIO_ProbeEnd();
+		ticks(30);
+		CHECK(!amp && !amp_ons, "VOLUME 0: never switched (%d)", amp_ons);
+		gVfo.volume = v;
+		at(14552000u);
+		rssi = 200;
+		ticks(20);
+		CHECK(amp && RADIO_State() == RADIO_RX_OPEN, "the volume up again: heard");
+		rssi = 60;
+		ticks(30);
+		CHECK(RADIO_State() == RADIO_RX && !amp, "off right after the call: a scan's looks must not be heard");
+	}
 	/* sleep mode (app.c sleep_tick): the receiver asleep hears nothing; RADIO_Apply wakes it */
 	rssi = 200;
 	RADIO_RxSleep();

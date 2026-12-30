@@ -244,6 +244,7 @@ Erasing an apps area another firmware left data in (a radio that says `memory in
 - [ ] SQUELCH AUTO: channel scan stops on real signals and passes the steady carriers; dual watch as with a level
 - [ ] Fast scan with SQUELCH AUTO: faster than before (about 7 ms a channel, was 11), fewer stops on nothing, and weak calls still stop it
 - [ ] SQUELCH AUTO: a repeater whose carrier stays up is found by the scan within a few seconds, also when the first stop on it moves on; two radios scanning side by side stop on the same calls
+- [ ] Speaker pops, the volume knob at zero, a busy channel in a scan: with VOLUME 0 (MENU, SYSTEM) none at a call's start and end; with the volume up no buzz when the scan goes on after a call
 - [ ] A scan with Bluetooth off for some hours on the battery: less drain than before (the CPU rests in the looks); calls are found as before, keys act at once, no restarts
 - [ ] SQUELCH AUTO with a long scan list (over 100 channels): after a few passes it stops on nothing no more often than with 50 channels
 - [ ] SQUELCH AUTO: a VFO scan over a whole band: as fast as a channel scan, no repeated stops on noise, stops on calls

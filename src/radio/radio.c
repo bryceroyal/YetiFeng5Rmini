@@ -171,6 +171,8 @@ static void rx_squelch_reset(void)
 	s_cut = false;
 }
 
+/* The amplifier pops when it is switched, and the volume knob is before it, so it can't turn that down: at VOLUME 0 the
+ * amplifier stays off (tried on a radio, 2026-12-28; leaving it on between calls made the scan's looks heard as a buzz) */
 static void audio(bool open)
 {
 	if (s_mute_ms || s_parked || s_off)
@@ -178,7 +180,7 @@ static void audio(bool open)
 	BK4819_SetAF(open && !s_cut ?
 		(s_overlay || gVfo.mod == MOD_USB ? BK4819_AF_BB2 : RADIO_IsAm() ? BK4819_AF_AM : BK4819_AF_FM) :
 		BK4819_AF_MUTE);
-	IO_Amp(AUDIO_RX, open);
+	IO_Amp(AUDIO_RX, open && gVfo.volume);
 	IO_LedRx(open);
 }
 
@@ -482,7 +484,7 @@ void RADIO_ProbeListen(uint32_t f)
 	s_rx_asleep = false;
 	s_listen = true;
 	BK4819_SetAF(am ? BK4819_AF_AM : BK4819_AF_FM);
-	IO_Amp(AUDIO_RX, true);
+	IO_Amp(AUDIO_RX, gVfo.volume != 0);
 	IO_LedRx(true);
 }
 
