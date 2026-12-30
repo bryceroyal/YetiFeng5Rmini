@@ -43,7 +43,14 @@ static void take(char *to, unsigned *n, const uint8_t *p, uint32_t len)
 void UART_Send(const uint8_t *p, uint32_t n) { take(s_cable, &s_cable_n, p, n); }
 uint32_t UART_SendStart(const uint8_t *p, uint32_t n) { take(s_cable, &s_cable_n, p, n); return n; }
 int  BT_Send(const uint8_t *p, uint16_t n) { take(s_air, &s_air_n, p, n); return 0; }
-int  BT_SendStart(const uint8_t *p, uint16_t n) { take(s_air, &s_air_n, p, n); return n; }
+static int s_link = 9999;                /* what the link takes of one piece; -1: the phone is gone */
+int  BT_SendStart(const uint8_t *p, uint16_t n)
+{
+	int k = s_link < (int)n ? s_link : (int)n;
+	if (k > 0)
+		take(s_air, &s_air_n, p, (uint32_t)k);
+	return k;
+}
 
 /* ------------------------------------------------------------------------------------------- the commands */
 #define USAGE "font r SLOT OFF, font w SLOT OFF base64, font x SLOT, font use N [sys], font get, font end"
@@ -53,6 +60,7 @@ const char *REMSET_Font(const char *a)
 {
 	return !strcmp(a, "get") ? 0 : !strcmp(a, "long") ? s_long : !strcmp(a, "short") ? "no" : USAGE;
 }
+const char *REMSET_Theme(const char *a) { (void)a; return 0; }
 const char *REMSET_Boot(const char *a) { (void)a; return "boot r OFF"; }
 const char *REMSET_Command(const char *a) { (void)a; return 0; }
 bool REMSET_Busy(void) { return false; }
@@ -66,9 +74,21 @@ void APP_MonState(char *out, unsigned max) { (void)max; out[0] = 0; }
 void APP_MonRedraw(void) { }
 bool APP_MonOpen(const char *name) { (void)name; return false; }
 void APP_MonKey(KEY_Code_t k, uint16_t ms) { (void)k; (void)ms; }
-void AUDIO_Start(void) { }
-void AUDIO_Stop(void) { }
-bool AUDIO_On(void) { return false; }
+static bool s_sound;
+static unsigned s_frames, s_made;        /* sound frames ready, and handed out */
+void AUDIO_Start(void) { s_sound = true; }
+void AUDIO_Stop(void) { s_sound = false; }
+bool AUDIO_On(void) { return s_sound; }
+unsigned AUDIO_Raw(uint8_t *out)
+{
+	if (!s_frames)
+		return 0;
+	s_frames--;
+	memset(out, 'a' + (int)(s_made++ % 26u), AUDIO_RAW);
+	out[0] = '&';
+	out[AUDIO_RAW - 1u] = '\n';
+	return AUDIO_RAW;
+}
 bool AUDIO_Line(char *out) { (void)out; return false; }
 void PIC_Start(void) { }
 void PIC_Stop(void) { }
@@ -130,6 +150,41 @@ int main(void)
 		ok(!strcmp(cable(big), want), "a line of 398 characters: cut by the reader and answered");
 	}
 	ok(!strcmp(cable("no command\r"), ""), "a line without '!': no answer");
+
+	/* the sound as bytes over Bluetooth (!audio 2): every frame whole and in order, whatever the link takes at a time */
+	for (int piece = 1; piece <= 20; piece++) {
+		bool good = true;
+		s_air_n = 0;
+		s_made = 0;
+		s_link = 9999;
+		MON_BtReceive((const uint8_t *)"!audio 2\r", 9);
+		good = s_sound && !strcmp(s_air, "@audio 1\r\n@ok\r\n");
+		s_air_n = 0;
+		s_frames = 12;
+		s_link = piece;
+		for (int i = 0; i < 200; i++)
+			MON_Pump();
+		s_link = 9999;
+		MON_BtReceive((const uint8_t *)"!audio 0\r", 9);
+		good = good && s_air_n == 12u * AUDIO_RAW + 15u && !strcmp(s_air + 12u * AUDIO_RAW, "@audio 0\r\n@ok\r\n");
+		for (unsigned i = 0; good && i < 12u * AUDIO_RAW; i++)
+			good = s_air[i] == (i % AUDIO_RAW == 0 ? '&' : i % AUDIO_RAW == AUDIO_RAW - 1u ? '\n' : (char)('a' + i / AUDIO_RAW));
+		if (!good || piece == 20) {
+			ok(good, "the sound over Bluetooth in pieces of 1 to 20 bytes: nothing lost, doubled or cut");
+			break;
+		}
+	}
+	MON_BtReceive((const uint8_t *)"!audio 2\r", 9);
+	s_frames = 20;
+	s_link = 7;
+	MON_Pump();
+	s_link = -1;
+	MON_Pump();
+	ok(!s_sound, "the phone is gone: the sound stops");
+	s_link = 9999;
+	s_air_n = 0;
+	MON_BtReceive((const uint8_t *)"!font get\r", 10);
+	ok(!strcmp(s_air, "@ok\r\n"), "and the link answers the next one");
 
 	printf(fails ? "FAIL: %d\n" : "all ok\n", fails);
 	return fails != 0;
