@@ -38,11 +38,37 @@ int main(void)
 	CHECK(TONEWAIT_Stop(5, true, 140, t += 250), "a new one: a stop at once");
 	TONEWAIT_Missed(5, 140, t);
 	CHECK(!TONEWAIT_Stop(5, true, 140, t += 250), "the old kind again: passed over at once too");
-	/* heard with the tone: all forgotten */
-	TONEWAIT_Heard(5);
+	/* heard with the tone: all forgotten, and a signal without it after that is looked at every second for a while */
+	TONEWAIT_Heard(5, t);
+	for (unsigned i = 0; i < TONEWAIT_TAIL + 6u; i++) {
+		unsigned n = passes(5, 140, &t, 250), want = WANT[i > 9u ? 9u : i];
+		if (i < TONEWAIT_TAIL && want > 3u)
+			want = 3;                        /* 1 s */
+		CHECK(n == want, "after a call, stop %u: %u passes of 250 ms, not %u", i, n, want);
+	}
+	/* the answer comes while that signal is still on, in its first 28 s: a stop within a second and a pass */
+	for (unsigned wait = 0; wait < 90; wait++) {
+		TONEWAIT_Clear();
+		TONEWAIT_Heard(5, t);
+		uint32_t call = t;
+		for (unsigned i = 0; i < wait && t - call < 28000u; i++)
+			if (TONEWAIT_Stop(5, true, 140, t += 250))
+				TONEWAIT_Missed(5, 140, t += 700);
+		uint32_t t0 = t;
+		while (!TONEWAIT_Stop(5, true, 140, t += 250))
+			;
+		CHECK(t - t0 <= 1250u, "an answer after %u passes: stops %u ms later", wait, (unsigned)(t - t0));
+	}
+	/* the signal goes: a stop at once for the next, and nothing is kept for long */
+	TONEWAIT_Clear();
+	TONEWAIT_Heard(5, t);
+	(void)passes(5, 140, &t, 250);
+	CHECK(!TONEWAIT_Stop(5, false, 90, t += 250) && TONEWAIT_Stop(5, true, 140, t += 250), "gone and back: a stop at once");
+	for (unsigned i = 0; i < TONEWAIT_TAIL + 1; i++)
+		CHECK(!TONEWAIT_Stop(5, false, 90, t += 250), "quiet after a call");
 	for (unsigned i = 0; i < 6; i++) {
 		unsigned n = passes(5, 140, &t, 250);
-		CHECK(n == WANT[i], "from the start after a call: %u, %u", i, n);
+		CHECK(n == WANT[i], "and forgotten: %u, %u", i, n);
 	}
 	/* seven passes without a signal forget it */
 	TONEWAIT_Clear();
@@ -68,7 +94,8 @@ int main(void)
 				TONEWAIT_Missed(k, 140, t);
 		}
 	for (uint32_t k = 0; k < 12; k++)
-		TONEWAIT_Heard(k);
+		TONEWAIT_Heard(k, t);
+	t += 1100;
 	for (uint32_t k = 0; k < 12; k++)
 		CHECK(TONEWAIT_Stop(k, true, 140, t) && !TONEWAIT_Stop(k, false, 140, t), "all heard: %u", (unsigned)k);
 	for (uint32_t k = 0; k < TONEWAIT_N; k++)

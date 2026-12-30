@@ -2764,7 +2764,7 @@ static void scan_tick(void)
 				TONEWAIT_Missed(scan_key(), RADIO_ProbeLook(), SYSTEM_Ms());
 			scan_hop();
 		} else if (!held && gVfo.rx_tone && SCAN_Holding())
-			TONEWAIT_Heard(scan_key());
+			TONEWAIT_Heard(scan_key(), SYSTEM_Ms());
 	}
 }
 

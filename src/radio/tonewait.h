@@ -1,6 +1,8 @@
 /* Open-UV5R-Mini: a scan and signals without the receive tone set there: somebody else's on a shared frequency, or a
  * repeater between two calls. A stop takes 0.7 s to find that out, on every pass. So after some of these in a row the scan
- * goes past the same signal, for more and more passes.
+ * goes past the same signal, for more and more passes. Where the tone was heard before, it is rather the end of a call
+ * (a repeater that stays on, or says its name, without the tone): somebody may answer any moment, so for the first stops
+ * it is not passed for longer than a second.
  *
  * It is still looked at on every pass: when it goes, or gets clearly stronger, the next stop there is a normal one.
  * No hardware in here (tests/tonewait_host.c). */
@@ -14,12 +16,14 @@
 #define TONEWAIT_FREE    2u      /* stops in a row before any pass is left out: a tone can be missed once */
 #define TONEWAIT_MOST    16u     /* passes: 1, 2, 4, 8, 16 */
 #define TONEWAIT_MS      5000u   /* and never longer than this, for a long list */
+#define TONEWAIT_TAIL    20u     /* stops after a call with the tone, about half a minute */
+#define TONEWAIT_TAIL_MS 1000u   /* and never longer than this between them */
 #define TONEWAIT_LOUDER  12u     /* 6 dB: somebody else, perhaps with the tone */
 
 /* key: a channel's number or a frequency (10 Hz units, all above the channels); look: the raw level of the scan's look */
 void TONEWAIT_Clear(void);                                              /* a new scan */
 void TONEWAIT_Missed(uint32_t key, uint16_t look, uint32_t now_ms);     /* a signal, and the tone did not come */
-void TONEWAIT_Heard(uint32_t key);                                      /* it did */
+void TONEWAIT_Heard(uint32_t key, uint32_t now_ms);                     /* it did */
 bool TONEWAIT_Stop(uint32_t key, bool hit, uint16_t look, uint32_t now_ms);   /* each look: hit, and worth a stop */
 
 #endif
