@@ -178,6 +178,7 @@ static void at(uint32_t f) { gVfo.freq = f; RADIO_Apply(); }
 static uint32_t rxband_f, rxband_n;
 static bool real_band;                   /* REG_4F by band as the kind has it */
 void BK4819_RxBand(uint32_t f) { rxband_f = f; rxband_n++; if (real_band) VARIANT_RxBand(BK4819_WriteRegister, f); }
+#define TAIL_NOISY_TEST 20     /* radio.c: TAIL_NOISY_TICKS */
 static void ticks(int n) { while (n--) RADIO_Tick(); }
 
 /* A made-up calibration with the shape of a real one (no radio's own data is kept in the repo). */
@@ -526,6 +527,57 @@ int main(void)
 		ticks(30);
 		CHECK(RADIO_State() == RADIO_RX_OPEN && af == BK4819_AF_FM,
 		      "a steady signal a step under the open level is heard (the two are not one scale)");
+
+		/* the noise of no signal with the level down at the squelch: gone at once, whatever the chip's squelch says */
+		uint16_t open_at = (uint16_t)(reg78 >> 8), was65 = regs[0x65];
+		rssi = 180;
+		regs[0x65] = 20;
+		ticks(60);
+		CHECK(af == BK4819_AF_FM, "a strong signal again");
+		rssi = open_at;
+		regs[0x65] = 50;
+		ticks(1);
+		CHECK(af == BK4819_AF_MUTE && RADIO_State() == RADIO_RX_OPEN, "down and noisy: muted at the first reading");
+		regs[0x65] = 49;
+		ticks(1);
+		CHECK(af == BK4819_AF_FM, "noise under the limit: a dip, heard");
+		rssi = 180;
+		regs[0x65] = 70;
+		ticks(30);
+		CHECK(af == BK4819_AF_FM, "a voice's peak reads as noisy, the level stays: heard");
+		rssi = (uint16_t)(open_at + 2);
+		ticks(5);
+		CHECK(af == BK4819_AF_FM, "the same in a fade that stays over the squelch");
+		rssi = 180;
+		ticks(60);
+		rssi = (uint16_t)(open_at + 1);
+		ticks(1);
+		CHECK(af == BK4819_AF_MUTE, "one step lower: muted");
+		rssi = 180;
+		regs[0x65] = 20;
+		ticks(60);
+		rssi = (uint16_t)(open_at + 11);          /* 5.5 dB is no loss */
+		ticks(60);
+		regs[0x65] = 50;
+		rssi = open_at;
+		ticks(5);
+		CHECK(af == BK4819_AF_FM, "less than 6 dB down is no loss: heard");
+		rssi = (uint16_t)(open_at + 14);
+		regs[0x65] = 20;
+		ticks(60);
+		rssi = (uint16_t)(open_at + 1);            /* 6.5 dB weaker, noisy and staying: not muted for the rest of the call */
+		regs[0x65] = 52;
+		ticks(1);
+		CHECK(af == BK4819_AF_MUTE, "a weak one gets weaker: muted first");
+		ticks(TAIL_NOISY_TEST);
+		CHECK(af == BK4819_AF_FM && RADIO_State() == RADIO_RX_OPEN, "and heard after 200 ms");
+		rssi = 20;                                 /* the lowest reading, and a wrapped one must not follow from it */
+		regs[0x65] = 127;
+		ticks(1);
+		rssi = 0;
+		ticks(20);
+		CHECK(RADIO_State() == RADIO_RX && af == BK4819_AF_MUTE, "level 0: closed");
+		regs[0x65] = was65;
 		rssi = 20;
 		ticks(20);
 	}

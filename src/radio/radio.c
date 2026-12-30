@@ -932,12 +932,18 @@ static void beep_end(void)
  * The average is held while the audio is cut, so a station that comes back is heard at once. */
 #define TAIL_LOSS_TICKS 10u
 #define TAIL_WEAKER_TICKS 60u
+#define TAIL_DOWN 12u                        /* 6 dB */
+#define TAIL_NOISE 50u                       /* REG_65: a signal that is there reads less, but for the peaks of a voice */
+#define TAIL_NOISY_TICKS 20u
 static void tail_cut(bool sq)
 {
 	uint8_t o, c;
-	bool drop, faded, cut;
+	bool drop, faded, noisy, cut;
 
 	sq_levels(&o, &c);
+	/* 6 dB down to where the squelch opens or under it, and the noise of no signal: gone, at the first reading. All three:
+	 * a voice's peaks can read as noisy, and in a fast fade (driving) they come with a level far down, but not that far. */
+	noisy = s_demod == D_FM && s_rssi + TAIL_DOWN <= s_sig_avg / 8u && s_rssi < o + 2u && (BK4819_ReadRegister(0x65) & 0x7Fu) >= TAIL_NOISE;
 	faded = s_demod == D_FM && s_rssi + 16u <= s_sig_avg / 8u;   /* 8 dB under what has been heard */
 	drop = faded && s_rssi < o;
 	if (sq) {                            /* the chip says a signal is there: a dip is not the station gone */
@@ -945,19 +951,20 @@ static void tail_cut(bool sq)
 			s_sig_avg = s_sig_avg ? (uint16_t)(s_sig_avg - s_sig_avg / 8u + s_rssi) : (uint16_t)(s_rssi * 8u);
 		if (!faded)                      /* the level before it went, not what the average falls to with it */
 			s_level = (uint8_t)(s_sig_avg / 16u);
-		s_gone = faded ? (s_gone < 255u ? (uint8_t)(s_gone + 1u) : s_gone) : 0;
-		if (s_gone >= TAIL_WEAKER_TICKS) {
+		s_gone = faded || noisy ? (s_gone < 255u ? (uint8_t)(s_gone + 1u) : s_gone) : 0;
+		if (s_gone >= (faded ? TAIL_WEAKER_TICKS : TAIL_NOISY_TICKS)) {
 			s_sig_avg = (uint16_t)(s_rssi * 8u);
 			s_gone = 0;
+			noisy = false;
 		}
-		cut = s_gone >= TAIL_LOSS_TICKS;
+		cut = noisy || s_gone >= TAIL_LOSS_TICKS;
 	} else {
 		if (s_rssi >= o && !drop) {      /* closed, but the level says a carrier is still there (a fade, not a tail) */
 			s_gone = 0;
 			s_sig_avg = s_sig_avg ? (uint16_t)(s_sig_avg - s_sig_avg / 8u + s_rssi) : (uint16_t)(s_rssi * 8u);
 		} else if (s_gone < 255u)
 			s_gone++;
-		cut = s_gone >= 3u;
+		cut = noisy || s_gone >= 3u;
 	}
 	if (cut != s_cut) {
 		if (!cut && s_gaps < 7u)
