@@ -413,6 +413,7 @@ Erasing an apps area another firmware left data in (a radio that says `memory in
 - \[x\] POWER TEST: 5 STAY ON: the radio keeps running with the switch off (2026-12-01)
 - [ ] POWER TEST: 5 STAY ON: it goes on when it is switched on again; left alone, it is off after 60 s
 - [ ] POWER TEST: after it the radio's name, channels and settings are as before
+- [ ] Battery empty, BACKLIGHT 5S to 20S, no key pressed for a minute: it goes dark; a key then shows BATTERY EMPTY and the volts, not the old screen
 - [ ] Battery empty (6.0 V or less, half a minute): EMPTY: KEY = 5 MIN and beeps; a key: on for five minutes more
 - [ ] No key: half a minute later it is dark and silent; a key or PTT shows BATTERY EMPTY and the voltage for five seconds
 - [ ] Dark: the power switch turns it off; switched on again with the battery still empty: a minute, then dark again

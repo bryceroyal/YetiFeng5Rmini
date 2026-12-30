@@ -5612,6 +5612,7 @@ static void flat_enter(void)
 #endif
 	BACKLIGHT_Set(false);
 	ST7735S_Sleep(true);
+	ST7735S_Hold(false);                     /* held if the light had gone off by itself: FLAT_Run's screen would not be seen */
 	IO_Lamp(false);
 	IO_LedRx(false);
 	IO_LedTx(false);
