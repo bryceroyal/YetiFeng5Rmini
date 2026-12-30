@@ -56,6 +56,7 @@
 #include "radio/morse.h"
 #include "radio/scan.h"
 #include "radio/scanskip.h"
+#include "radio/tonewait.h"
 #include "radio/vox.h"
 #include "store/settings.h"
 #include "radio/tones.h"
@@ -2693,6 +2694,19 @@ static bool scan_next(void)
 	return true;
 }
 
+/* Is there something to stop at on gVfo? Not at a signal that came without the tone some times now (radio/tonewait.h). */
+static uint32_t scan_key(void) { return s_mr ? (uint32_t)s_ch : gVfo.freq; }
+static bool scan_hit(void)
+{
+	bool hit = RADIO_ProbeHit();
+
+	if (!gVfo.rx_tone || TONEWAIT_Stop(scan_key(), hit, RADIO_ProbeLook(), SYSTEM_Ms()))
+		return hit;
+	if (hit)
+		AUTOSQ_LookReal();           /* a signal it is: AUTO must not take it for the noise there */
+	return false;
+}
+
 static void scan_hop(void)
 {
 	s_scan_wait = 0;
@@ -2711,7 +2725,7 @@ static void scan_hop(void)
 		s_sweep = true;
 	}
 	for (int i = 0; i < SWEEP_N && s_sweep; i++) {
-		if (!scan_next() || bc_mode(&gVfo) || RADIO_ProbeHit()) {
+		if (!scan_next() || bc_mode(&gVfo) || scan_hit()) {
 			sweep_end();                 /* tuned in full: the squelch decides */
 #if SQ_LOG
 			s_sq_stop = !bc_mode(&gVfo);
@@ -2738,9 +2752,14 @@ static void scan_tick(void)
 	if (!SCAN_Holding() && RADIO_State() == RADIO_RX && gVfo.rx_tone && s_scan_wait < 400u && carrier)
 		s_scan_wait = (uint16_t)(s_scan_wait + APP_TICK_MS);
 	else {
+		bool held = SCAN_Holding();
 		SCAN_SetTick(APP_TICK_MS);
-		if (SCAN_Tick(RADIO_State() == RADIO_RX_OPEN) == SCAN_HOP)
+		if (SCAN_Tick(RADIO_State() == RADIO_RX_OPEN) == SCAN_HOP) {
+			if (!held && s_scan_wait >= 400u)       /* a signal all that time, and not our tone */
+				TONEWAIT_Missed(scan_key(), RADIO_ProbeLook(), SYSTEM_Ms());
 			scan_hop();
+		} else if (!held && gVfo.rx_tone && SCAN_Holding())
+			TONEWAIT_Heard(scan_key());
 	}
 }
 
@@ -2771,6 +2790,7 @@ static void scan_start(int dir)
 	if (!SCAN_Active()) {
 		if (s_mr)
 			scan_map();
+		TONEWAIT_Clear();
 		s_scan_from = gVfo.freq;
 		s_scan_from_ch = s_mr ? s_ch : -1;
 	}

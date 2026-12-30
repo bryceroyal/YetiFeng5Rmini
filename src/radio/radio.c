@@ -697,6 +697,9 @@ bool RADIO_ProbeWatch(void)
 #define HIT_SURE       24u                /* 12 dB over the open level */
 #define LOOK_US        5200u              /* AUTO's look */
 static uint16_t s_hit_noise;              /* the average of the looks lately, 8ths; 0 = none yet */
+static uint16_t s_look;
+
+uint16_t RADIO_ProbeLook(void) { return s_look; }
 
 bool RADIO_ProbeHit(void)
 {
@@ -707,13 +710,15 @@ bool RADIO_ProbeHit(void)
 	 * level and noise still 7 to 10 dB under it. A hit is looked at once more: noise alone jumps over the 4 dB often. */
 	bool narrow = gVfo.narrow || RADIO_IsAm();
 	if (gVfo.squelch == SQUELCH_AUTO) {
-		early = probe_rssi(gVfo.freq, LOOK_US, false);
+		s_look = early = probe_rssi(gVfo.freq, LOOK_US, false);
 		int look = AUTOSQ_Look(gVfo.freq, narrow, early);
 		if (look >= 0)
 			return look > 0 && AUTOSQ_LookAgain(gVfo.freq, narrow, probe_rssi(gVfo.freq, LOOK_US, false));
 	}
 	look_levels(&o, &c);
 	r = RADIO_ProbeRssi(gVfo.freq, 3200);
+	if (gVfo.squelch != SQUELCH_AUTO)
+		s_look = r;
 	s_hit_noise = s_hit_noise ? (uint16_t)(s_hit_noise - noise + r) : (uint16_t)(r * 8u);
 	bool hit = r + 4u >= o && (!noise || r >= noise + HIT_OVER_NOISE || r >= o + HIT_SURE);
 	if (gVfo.squelch == SQUELCH_AUTO)

@@ -114,6 +114,7 @@ void         RADIO_ProbeEnd(void);
 bool         RADIO_ProbePeek(void);
 bool         RADIO_ProbeWatch(void);     /* probing, every 10 ms: the receiver stays on gVfo, quiet; true: a call there */
 bool         RADIO_ProbeWatchBusy(void); /* a signal is being looked at: not the time to go to the other side */
+uint16_t     RADIO_ProbeLook(void);      /* the raw level RADIO_ProbeHit went by last */
 bool         RADIO_ProbeHit(void);       /* probing: a signal on gVfo.freq, near the squelch's level and over the noise */
 bool         RADIO_Probing(void);
 bool         RADIO_ProbeListening(void);    /* an app's station is playing (RADIO_ProbeListen) */
