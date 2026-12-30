@@ -191,7 +191,8 @@ void CHANNEL_Encode(uint8_t rec[CHANNEL_SIZE], const Channel_t *ch, const uint8_
 	}
 }
 
-uint8_t gStoreSec[4096];
+uint8_t gStoreSec[4096] __attribute__((aligned(4)));
+uint8_t gStoreChanges;
 int (*gStoreSecFlush)(void);
 
 #if SETTINGS_ENABLE_SAVE
@@ -213,6 +214,8 @@ int STORE_Put(uint32_t a, const uint8_t rec[CHANNEL_SIZE])
 #endif
 	    ))
 		return -1;
+	if (a < CHANNEL_COUNT * CHANNEL_SIZE)
+		gStoreChanges++;
 	EXTFLASH_Read(a, old, sizeof old);
 	for (i = 0; i < CHANNEL_SIZE; i++)
 		if ((old[i] & rec[i]) != rec[i])

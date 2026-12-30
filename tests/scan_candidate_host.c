@@ -4,6 +4,7 @@
 #include "radio/radio.h"
 #include "radio/scan.h"
 #include "radio/tonewait.h"
+#include "radio/scantwin.h"
 
 #define APP_TICK_MS 10u
 #define SWEEP_N 4
@@ -33,6 +34,7 @@ bool RADIO_ProbeHit(void) { probes++; return sim ? sim_hit() : probe_hit; }
 uint16_t RADIO_ProbeLook(void) { return look; }
 void AUTOSQ_LookReal(void) { kept++; }
 uint32_t SYSTEM_Ms(void) { return clock_ms; }
+void SCANTWIN_Heard(unsigned n, const Vfo_t *v) { (void)n; (void)v; }     /* tests/scantwin_host.c */
 void RADIO_Apply(void) { applies++; }
 static bool bc_mode(const Vfo_t *v) { (void)v; return broadcast; }
 static void sweep_end(void) { s_sweep = false; }

@@ -59,6 +59,7 @@ static void tscan_start(void) { s_tscan = true; }
 static void tscan_stop(void) { s_tscan = false; }
 static void scan_start(int dir) { SCAN_Start(dir, SCAN_RESUME_CARRIER, APP_TICK_MS); }
 static void scan_hop(void) { hops++; }
+static void scan_map(void) {}
 static void key_main(KEY_Code_t k) { (void)k; }
 static void lamp_step(void) { }
 static void menu_change(int menu, int dir) { (void)menu; (void)dir; }

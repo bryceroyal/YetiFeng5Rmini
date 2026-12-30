@@ -63,6 +63,7 @@ void CHANNEL_Encode(uint8_t rec[CHANNEL_SIZE], const Channel_t *ch, const uint8_
  * between two pieces of a picture: STORE_Put first calls gStoreSecFlush (0: nothing kept), which writes that and lets go. */
 extern uint8_t gStoreSec[4096];
 extern int   (*gStoreSecFlush)(void);
+extern uint8_t gStoreChanges;             /* counts the channels written by STORE_Put */
 #define STORE_LO 0xA800u                 /* our part of the external flash's block at 0xA000 (STORE_Put) */
 #define STORE_HI 0xB000u
 /* its records so far: 0 the radio's name, 1-7 AES TEXT, 8 MODE_REC and 9 BATT_REC (app.c), 10 app/home.c, 16-18: */

@@ -56,6 +56,7 @@
 #include "radio/morse.h"
 #include "radio/scan.h"
 #include "radio/scanskip.h"
+#include "radio/scantwin.h"
 #include "radio/tonewait.h"
 #include "radio/vox.h"
 #include "store/settings.h"
@@ -2608,21 +2609,32 @@ static void sweep_end(void)
 static void scan_map(void)
 {
 	unsigned z = zone_of(s_active);
+	bool none = true;
+
 	s_scan_fallback = false;
 	/* 999 channels in 1000 bits: the last bit is no channel, and .ram2 is not cleared at power-on (issue 264: one too many) */
 	s_scan_map[sizeof s_scan_map - 1u] = s_scan_zone[sizeof s_scan_zone - 1u] = 0;
-	for (unsigned n = 0; n < CHANNEL_COUNT; n++) {
-		Channel_t ch;
-		uint8_t bit = (uint8_t)(1u << (n & 7u));
-		bool filled = CHANNEL_Load((uint16_t)n, &ch) && (!z || ZONES_Has(z - 1u, n));
-		s_scan_map[n >> 3] &= (uint8_t)~bit;
-		s_scan_zone[n >> 3] &= (uint8_t)~bit;
-		if (filled) {
+	if (FAST_SCAN)
+		SCANTWIN_Start();
+	/* a second time when scan_next() will take the other list, for the channels on one frequency in that one */
+	for (unsigned pass = 0; pass < 2u && none; pass++)
+		for (unsigned n = 0; n < CHANNEL_COUNT; n++) {
+			Channel_t ch;
+			uint8_t bit = (uint8_t)(1u << (n & 7u));
+			bool filled = CHANNEL_Load((uint16_t)n, &ch) && (!z || ZONES_Has(z - 1u, n));
+			s_scan_map[n >> 3] &= (uint8_t)~bit;
+			s_scan_zone[n >> 3] &= (uint8_t)~bit;
+			if (!filled)
+				continue;
 			s_scan_zone[n >> 3] |= bit;
 			if (ch.scan)
 				s_scan_map[n >> 3] |= bit;
+			if (FAST_SCAN && (ch.scan || pass) && !(s_skip.map[n >> 3] & bit)) {
+				if (!pass)
+					none = false;
+				SCANTWIN_Add(n, &ch);
+			}
 		}
-	}
 }
 
 /* Ordinal in the current eligible list, not an animation or a count of displayed frames.
@@ -2658,10 +2670,14 @@ static bool scan_next(void)
 			int n = s_ch;
 			for (unsigned i = 0; i < CHANNEL_COUNT; i++) {
 				n = (n + (int)CHANNEL_COUNT + SCAN_Dir()) % (int)CHANNEL_COUNT;
+				if (FAST_SCAN && !n && s_scan_fallback == (pass != 0))
+					SCANTWIN_Pass();
 				uint8_t want = pass ? s_scan_zone[n >> 3] : s_scan_map[n >> 3];
 				if (!((want & ~s_skip.map[n >> 3]) >> (n & 7) & 1u))
 					continue;
 				if (channel_set(n)) {
+					if (FAST_SCAN && SCANTWIN_Quiet((unsigned)n, &gVfo))
+						continue;
 					s_scan_fallback = pass != 0;
 					return true;
 				}
@@ -2705,6 +2721,8 @@ static bool scan_hit(void)
 {
 	bool hit = RADIO_ProbeHit();
 
+	if (hit && s_mr)
+		SCANTWIN_Heard((unsigned)s_ch, &gVfo);
 	if (!gVfo.rx_tone || TONEWAIT_Stop(scan_key(), hit, RADIO_ProbeLook(), SYSTEM_Ms()))
 		return hit;
 	if (hit)
@@ -2716,8 +2734,11 @@ static void scan_hop(void)
 {
 	s_scan_wait = 0;
 	if (!FAST_SCAN || !gVfo.squelch) {   /* squelch 0 is always open: nothing to look for */
-		if (scan_next())
+		if (scan_next()) {
+			if (FAST_SCAN && s_mr)
+				SCANTWIN_Heard((unsigned)s_ch, &gVfo);   /* no look: it may be */
 			RADIO_Apply();
+		}
 		return;
 	}
 	if (!s_sweep) {
@@ -2780,6 +2801,8 @@ static void temp_skip(void)
 		return;
 	}
 	SCAN_Skip();
+	if (s_mr)
+		scan_map();                      /* it may have been the first on its frequency */
 	scan_hop();
 	note(TR_SKIPPED_1_UNDOES, COLOR_INFO);
 }
@@ -6494,6 +6517,8 @@ void APP_Tick(void)
 		             : ADC_Sum(ADC_CH_BATTERY, 32);
 		s_batt_ticks = 0;
 		SCANSKIP_Tick(&s_skip, SYSTEM_Ms());
+		if (FAST_SCAN && s_mr && SCAN_Active() && SCANTWIN_Changed())
+			scan_map();
 		BATTERY_Set(sum == 0xFFFFFFFFu ? 0xFFFF : (uint16_t)(sum / 32u));
 		/* what draws current: while a station is heard or an app plays it changes all the time */
 		bool was = BATTERY_Charging();

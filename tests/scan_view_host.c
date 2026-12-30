@@ -6,6 +6,7 @@
 #include "radio/radio.h"
 #include "radio/scan.h"
 #include "radio/scanskip.h"
+#include "radio/scantwin.h"
 #include "store/channels.h"
 static uint8_t s_scan_map[CHANNEL_COUNT / 8u + 1u], s_scan_zone[CHANNEL_COUNT / 8u + 1u];
 static ScanSkip_t s_skip;
@@ -20,7 +21,7 @@ static bool filled[CHANNEL_COUNT], added[CHANNEL_COUNT], member[CHANNEL_COUNT];
 const uint16_t RADIO_Steps[] = {1250};
 uint32_t RADIO_StepTo(uint32_t f, int dir) { return dir > 0 ? f - f % 1250u + 1250u : (f - 1u) / 1250u * 1250u; }
 static unsigned zone_of(unsigned side) { (void)side; return zone; }
-bool CHANNEL_Load(uint16_t n, Channel_t *ch) { flash_reads++; ch->scan = added[n]; return filled[n]; }
+bool CHANNEL_Load(uint16_t n, Channel_t *ch) { flash_reads++; *ch = (Channel_t){ .scan = added[n] }; return filled[n]; }
 static bool ZONES_Has(unsigned z, unsigned n) { assert(z == 0); flash_reads++; return member[n]; }
 static bool channel_set(int n) { tunes++; s_ch = n; return filled[n]; }
 void RADIO_Beep(uint16_t f, uint16_t ms) { (void)f; (void)ms; beeps++; }
@@ -31,6 +32,10 @@ static void vfo_retune(uint32_t f) { gVfo.freq = f; }
 static void copy_text(char *d, const char *s, unsigned n) { snprintf(d, n, "%s", s); }
 uint32_t SYSTEM_Ms(void) { return now; }
 RadioState_t RADIO_State(void) { return state; }
+#define FAST_SCAN 1
+uint8_t gStoreSec[4096] __attribute__((aligned(4)));
+uint8_t gStoreChanges;
+int (*gStoreSecFlush)(void);
 #include "app_scan_view.inc"
 
 /* Independent direct-record reference to the pre-cache scan selection rules. */

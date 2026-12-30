@@ -256,6 +256,7 @@ Erasing an apps area another firmware left data in (a radio that says `memory in
 - [ ] SQUELCH AUTO with a long scan list (over 100 channels): after a few passes it stops on nothing no more often than with 50 channels
 - [ ] SQUELCH AUTO: a VFO scan over a whole band: as fast as a channel scan, no repeated stops on noise, stops on calls
 - [ ] Scan over a channel with a receive tone and a steady signal without it: some stops with NO TONE MATCH, then fewer and fewer, about one in 5 s; a call there with the tone is still found within some seconds; a repeater heard between two calls is not lost
+- [ ] Scan of a list where several channels have the same frequency with other receive tones: a call is found on the channel with its tone, also on the last of them and after a quiet hour; skipping the first of them (0) or changing its frequency while the scan runs does not make the others deaf
 - [ ] Scan, a repeater that stays on without its tone after a call (its hang time, its name): short stops there at least every 2 s for half a minute; an answer in that time is heard within about two seconds
 - [ ] Squelch log: scan in a noisy place or carry the radio from a quiet one to it; the calls from before are still in the list, and NOISE on the SQUELCH page (RADIO DIAG 2.6) goes up instead.
 - [ ] Squelch log (needs the RADIO DIAG app, SQUELCH page): a call shows with its length and GONE; one the TIME scan left shows LEFT; the list is still there after a scan of some hours
