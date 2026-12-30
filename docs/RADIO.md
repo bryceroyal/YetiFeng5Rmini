@@ -42,13 +42,15 @@ squelch, key beep, each side's VFO (frequency, tones, power, width, step, shift)
 F + UP/DOWN change the selected side's), kept in byte 31 of that side's VFO record; stock's one squelch byte holds the
 selected side's, and a side with nothing in byte 31 yet (a log stock wrote) starts with that.
 
-**SQUELCH AUTO** (after 9; `src/radio/autosq.c`, tag `SQA`) opens 6 dB over the noise of the frequency tuned to and
+**SQUELCH AUTO** (after 9; `src/radio/autosq.c`, tag `SQA`) opens 5 dB over the noise of the frequency tuned to and
 closes 3 dB under that; the noise and glitch limits still have to agree. The chip's squelch decides, or AUTO's own
-(`auto_own` in `src/radio/radio.c`, FM only): the same level and limits, met for 20 ms to open, missed for 40 ms to
-close. On VHF the chip alone stays shut on a strong but noisy signal (RE-NOTES). The noise is learned from the RSSI
+(`auto_own` in `src/radio/radio.c`, FM only): the same level and limits, met for 10 ms to open (20 ms in the first 30 after tuning), missed for 20 ms to
+close, and the sound starts with the first good reading (levels 0-9 wait for three). On VHF the chip alone stays shut on a strong but noisy signal (RE-NOTES). The noise is learned from the RSSI
 while the chip's noise reading (`REG_65`) says no signal is there, from 40 ms after tuning. A weak carrier that never
 stops (within 12 dB of the band's noise, 30 s without our receive tone) becomes a part of it, so it no longer holds the
-squelch open; the cost is that a talker that weak is cut off after 30 s without a pause. Stronger signals are never
+squelch open; the cost is that a talker that weak is cut off after 30 s without a pause. Over such a carrier it opens at 10 dB, as
+fading moves a carrier more than noise moves. A pause counts back from the 30 s; it is one from a noise reading of 42 on,
+as silence in the wide filter on VHF reads 43 to 50, partly under the open limit (RE-NOTES). Stronger signals are never
 learned. What is learned is kept in RAM until the radio is switched off, 16 bits for each of the 999 channels: the floor
 in 1 dB steps (6 bits), the scan's look (7) and how long a carrier was heard (3). Each value is rounded up or down by
 chance, so changes smaller than a step still add up over many visits. 64 more places are for VFO frequencies, and for
@@ -59,7 +61,7 @@ different gets a place. Reading new channels from the cable
 clears it all. Fast scan compares each look, 5.2 ms
 after tuning, with earlier looks at the same frequency; one that is 4 dB over them is looked at once more before the scan
 stops. A stop that does not open the squelch leaves the signal's level behind as the usual one there; while a signal is
-still 6 dB over the channel's noise it gets another stop now and then (at least 500 looks between two such stops on any
+still over the channel's open level it gets another stop now and then (at least 500 looks between two such stops on any
 channel), so a call that failed once is not passed over until its carrier drops. The noise learned at a stop is held to
 14 dB over the looks before it, as a call can read as noisy as noise for a moment. The first look at a frequency, and every look with a level, waits for the glitch count as before (about 11 ms). The chip's delays are shorter too (13 ms to open, 40 ms to close); levels 0-9 are as
 before. It is stored as 10 (`0xAA` in a VFO record, 10 in a channel's byte 18); firmware from before it uses the side's

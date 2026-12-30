@@ -14,8 +14,10 @@
 #define SQUELCH_CHOICES  11u
 #define AUTOSQ_CHANNELS  999u    /* as CHANNEL_COUNT (store/channels.h) */
 
-#define AUTOSQ_MARGIN    12u     /* 6 dB: 0.1 % of the quiet readings were further over their floor */
+#define AUTOSQ_MARGIN    10u     /* 5 dB: 4 let the noise of a charger in, 6 lost much more of a weak station (RE-NOTES) */
+#define AUTOSQ_MARGIN_HELD 20u   /* 10 dB over a carrier learned as the floor: fading moves it more than noise moves */
 #define AUTOSQ_HYST      6u      /* closes 3 dB under the open level */
+#define AUTOSQ_QUIET     42u     /* REG_65 from here on may be a pause: silence in the wide filter on VHF reads 43 to 50 */
 #define AUTOSQ_CAP       24u     /* 12 dB: a carrier further over the band's noise is a station, never learned */
 #define AUTOSQ_WAIT      4u      /* ticks after tuning before a reading counts (the level took up to 33 ms) */
 #define AUTOSQ_HOLD_MS   30000u  /* a weak carrier heard this long is a part of the floor */

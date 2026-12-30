@@ -119,6 +119,11 @@ void AUTOSQ_Forget(uint16_t n)
 		s_hit = NONE;
 }
 
+static uint32_t margin(bool carrier)      /* over a floor that is a carrier learned, or noise */
+{
+	return carrier ? AUTOSQ_MARGIN_HELD : AUTOSQ_MARGIN;
+}
+
 static int16_t channel_at(uint32_t freq)
 {
 	for (unsigned i = 0; i < LATELY; i++)
@@ -247,6 +252,9 @@ bool AUTOSQ_Sample(uint16_t rssi, uint8_t noise, uint8_t noise_open, bool open, 
 			s_level = (int32_t)s_top * 256;
 	} else {                              /* something is there, too weak to open */
 		s_mixed = true;
+		/* or a pause that reads under the open limit: else the calls of a weak talker add up to a steady carrier */
+		if (noise >= AUTOSQ_QUIET && s_held_ms < AUTOSQ_HOLD_MS)
+			s_held_ms = s_held_ms > 10u ? (uint16_t)(s_held_ms - 10u) : 0;
 		if ((int32_t)rssi * 256 < s_level)
 			toward(rssi, 5);
 		else if (weak)
@@ -257,7 +265,7 @@ bool AUTOSQ_Sample(uint16_t rssi, uint8_t noise, uint8_t noise_open, bool open, 
 
 void AUTOSQ_Levels(uint8_t *open, uint8_t *close)
 {
-	uint32_t o = (uint32_t)(s_level + 128) / 256u + AUTOSQ_MARGIN;
+	uint32_t o = (uint32_t)(s_level + 128) / 256u + margin(s_held_ms >= AUTOSQ_HOLD_MS);
 
 	if (o > TOP)
 		o = TOP;
@@ -297,11 +305,11 @@ static uint8_t look_ref(int16_t ch, uint32_t key, uint32_t freq, bool *own)
 
 /* A stop where the squelch did not open leaves the signal's level behind as the usual one, so that a scan does not stop on
  * the same thing every time. But a call that failed once was then passed over until its carrier dropped (2026-12-26). So
- * what is still 6 dB over the floor gets another stop now and then; a carrier that was learned is its own floor. */
+ * what would still open the squelch gets another stop now and then; a carrier that was learned is its own floor. */
 static bool once_more(int16_t ch, uint32_t key, uint8_t was, uint16_t rssi)
 {
 	uint16_t w = get(ch, key);
-	uint32_t o = (w & 63u) * 2u + (uint32_t)FLOOR_LOW + AUTOSQ_MARGIN;
+	uint32_t o = (w & 63u) * 2u + (uint32_t)FLOOR_LOW + margin(w >> 13 == 2u + AUTOSQ_HOLD_MS / HELD_STEP);
 
 	if (s_again_wait || !(w >> 13) || was < o || rssi < o || chance(2))
 		return false;

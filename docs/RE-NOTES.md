@@ -880,6 +880,17 @@ at wide channels with noise 40 to 49 and a level under 6 dB over the floor, none
 Of 2.7 million VHF looks 1,194 were 6 dB or more over the floor with noise 40 to 49 and glitches under 21, which only
 the higher limit lets through (16 an hour); 7,600 passed the stock limit too.
 
+**A weak VHF station that never stops** (a weather transmitter at -108 dBm, 8 to 9 dB over the silence beside it; the same
+NRFB radio on battery, no cable, 2026-12-28, readings every 10 ms for 30 minutes, both filters in turn). Silence reads
+43 / 46 / 50 (5 % / median / 95 %) in the wide filter and 48 / 52 / 56 in the narrow one, at -116 and -118 dBm. For each dB
+the station fades, the noise reading rises by about 2.5: 13 at -107 dBm, 20 at -110, 30 at -113 (wide). Calls of 0.6 to
+6 s made of these readings, with silence between them, were played through `radio.c` on a PC. With AUTO as it was (6 dB,
+silence known from a noise reading of 50 on), 5 % of the station was lost in the wide filter and 20 % when it was 2 dB
+weaker: silence was hardly ever recognised, so the calls added up to a steady carrier after 30 s and were learned as the
+floor. With a pause known from 42 on and 5 dB, 0 % and 0.1 %, and 1 % at 3 dB weaker (was 22 %). At 4 dB over the floor the
+noise of a phone charger beside the radio opened it 20 times in 12 minutes, at 5 dB never. Other levels, and the
+NRF, were only checked against older recordings of quiet channels (no more openings than before).
+
 **Filter sets** (V0.04 routine `0x01E46AEE`, V0.05 `0x01E46AE4`; the four calls are in the init `0x01E4701C`, which runs
 at power-on, and nothing writes these registers again: 217 RF writes after boot, over band changes and a PTT, touched
 none). Each of the four calibration bytes picks one of eight sets with its low 3 bits, read as it stands (no check of

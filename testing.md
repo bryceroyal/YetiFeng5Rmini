@@ -261,6 +261,8 @@ Erasing an apps area another firmware left data in (a radio that says `memory in
 - [ ] Main screen: keys, the signal bars, TX and a call show at once (what is shown is now worked out every 20 ms, not every 2)
 - [ ] Send a power-on picture from the page while the radio is in use: the picture is whole, and channels and settings are as before (one 4 KB buffer is shared now)
 - [ ] SQUELCH AUTO: a strong but noisy VHF station (voice in a narrow channel) opens it and is not cut up; no noise burst longer than before when it ends; compare with level 3
+- [ ] SQUELCH AUTO, a weak station with many short calls (a far repeater, wide): still heard after several minutes, no call missed
+- [ ] SQUELCH AUTO: less noise at the end of a call than before, and the first word is not clipped; no pops on quiet channels in a scan
 - [ ] SQUELCH AUTO on an NRFB radio: noisy VHF voice in narrow channels opens it; quiet VHF and UHF channels stay shut, in a scan too
 - [ ] SQUELCH AUTO is kept over a restart, on a VFO and on a channel; levels 0-9 as before
 - [ ] POWER OFF (receive only) set on a VFO: still OFF after the radio is switched off and on, PTT does not transmit; HIGH or LOW again afterwards, kept too

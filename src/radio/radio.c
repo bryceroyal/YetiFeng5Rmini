@@ -96,7 +96,7 @@ static uint8_t  s_settle;      /* 10 ms steps the squelch isn't believed for: th
 static uint8_t  s_sq_seen;
 static bool     s_own;         /* AUTO's own squelch, beside the chip's (auto_own) */
 static uint8_t  s_own_n;
-static uint8_t  s_own_wait;    /* steps after a retune it does not judge yet, where the noise limit was raised */
+static uint8_t  s_own_wait;    /* steps after a retune: it asks for two good readings, or does not judge yet where the noise limit was raised */
 static void sq_forget(void)    /* the receiver moved, or its receive path is off: nothing known about the squelch */
 {
 	s_sq_seen = 0;
@@ -844,7 +844,7 @@ static void auto_fast(bool on)
  * the noise has been past its close limit for 40 ms. In 442 recorded traces of noise it never opened. */
 static bool auto_own(uint8_t noise)
 {
-	uint8_t o = s_auto_open, c = (uint8_t)(o - 6u);
+	uint8_t o = s_auto_open, c = (uint8_t)(o - 6u), good = 1;
 	bool on;
 
 	if (s_demod != D_FM)                 /* the noise reading is an FM one */
@@ -853,6 +853,7 @@ static bool auto_own(uint8_t noise)
 		s_own_wait--;
 		if (s_auto_raised)
 			return false;
+		good = 2;                        /* the first reading can be a jump of the receiver itself, 14 to 28 dB up */
 	}
 	if (s_own)
 		on = s_rssi >= c && noise < s_auto_noise_c;
@@ -860,7 +861,7 @@ static bool auto_own(uint8_t noise)
 		on = s_rssi >= o && noise < s_auto_noise && (BK4819_ReadRegister(0x63) & 0xFFu) < s_auto_glitch;
 	if (on == s_own)
 		s_own_n = 0;
-	else if (++s_own_n >= (s_own ? 4u : 2u)) {
+	else if (++s_own_n >= (s_own ? 2u : good)) {
 		s_own = on;
 		s_own_n = 0;
 	}
@@ -1038,7 +1039,7 @@ void RADIO_Tick(void)
 	}
 	if (s_state == RADIO_RX) {
 		s_open_count = sq ? s_open_count + 1 : 0;
-		if (s_open_count >= 3 && s_tone_heard) {
+		if (s_open_count >= (gVfo.squelch == SQUELCH_AUTO ? 1 : 3) && s_tone_heard) {
 			s_state = RADIO_RX_OPEN;
 			s_close_count = 0;
 			s_cut = false;

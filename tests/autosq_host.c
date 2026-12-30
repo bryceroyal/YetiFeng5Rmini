@@ -7,6 +7,7 @@
 static int fails;
 #define CHECK(c, ...) do { if (!(c)) { fails++; printf("FAIL line %d: ", __LINE__); printf(__VA_ARGS__); printf("\n"); } } while (0)
 #define RAW(dbm) ((uint16_t)(((dbm) + 160) * 2))
+#define OPEN(dbm) (RAW(dbm) + (int)AUTOSQ_MARGIN)       /* the open level over noise of that level */
 
 static unsigned seed = 1;
 static int jitter(int n) { seed = seed * 1103515245u + 12345u; return (int)(seed >> 16) % (2 * n + 1) - n; }
@@ -37,32 +38,38 @@ int main(void)
 
 	AUTOSQ_Init();
 	AUTOSQ_Levels(&o, &c);
-	CHECK(o == 88 + 12 && c == o - 6, "before anything is heard: %u %u", o, c);
+	CHECK(o == 88 + AUTOSQ_MARGIN && c == o - AUTOSQ_HYST, "before anything is heard: %u %u", o, c);
 	CHECK(!AUTOSQ_Sample(200, 80, 50, false, false), "not tuned: nothing learned");
 
 	tune(U1, 1);                          /* a quiet UHF channel and a noisy VHF one: both 6 dB over their own floor */
 	run(3000, -115, 61, false);
-	CHECK(near(O(), RAW(-109), 2), "UHF: opens at %d", O());
+	CHECK(near(O(), OPEN(-115), 2), "UHF: opens at %d", O());
 	CHECK(!chip, "noise does not open it");
 	tune(V1, 0);
 	run(3000, -78, 75, false);
-	CHECK(near(O(), RAW(-72), 2), "VHF: opens at %d", O());
+	CHECK(near(O(), OPEN(-78), 2), "VHF: opens at %d", O());
 	tune(U1, 1);
-	CHECK(near(O(), RAW(-109), 2), "back on UHF: its own floor at once, %d", O());
+	CHECK(near(O(), OPEN(-115), 2), "back on UHF: its own floor at once, %d", O());
 
 	for (unsigned i = 0; i < AUTOSQ_WAIT; i++)
 		CHECK(!AUTOSQ_Sample(1, 125, 50, false, false), "just tuned: the reading does not count");
 
 	run(120000, -80, 25, false);          /* a station for two minutes */
-	CHECK(chip && near(O(), RAW(-109), 2), "a station stays heard and is not learned: %d", O());
+	CHECK(chip && near(O(), OPEN(-115), 2), "a station stays heard and is not learned: %d", O());
 	run(2000, -115, 61, false);
-	CHECK(!chip && near(O(), RAW(-109), 2), "after it the same floor: %d", O());
+	CHECK(!chip && near(O(), OPEN(-115), 2), "after it the same floor: %d", O());
 
 	for (int i = 0; i < 20; i++) {        /* a weak talker: 15 s, 10 s pauses */
 		run(15000, -106, 40, false);
 		CHECK(chip, "weak talker, over %d: heard to the end", i);
 		run(10000, -115, 61, false);
 		CHECK(!chip, "weak talker, pause %d: closed", i);
+	}
+	for (int i = 0; i < 100; i++) {       /* the same in the wide filter, whose silence reads 43 to 49, under the open limit */
+		run(3000, -106, 30, false);
+		CHECK(chip, "weak talker, silence reads low, call %d: heard", i);
+		run(4000, -115, 46, false);
+		CHECK(!chip && near(O(), OPEN(-115), 3), "and not learned: opens at %d after %d", O(), i);
 	}
 	run(60000, -106, 40, true);
 	CHECK(chip, "with our tone it is never learned");
@@ -73,9 +80,11 @@ int main(void)
 	CHECK(chip, "a weak carrier opens it at first");
 	run(45000, -107, 45, false);
 	CHECK(!chip, "and is a part of the floor after a while");
-	CHECK(O() <= RAW(-107) + 14, "no more than 6 dB over the carrier: %d", O());
-	run(1000, -97, 30, false);
-	CHECK(chip, "a station 10 dB over the carrier opens it");
+	CHECK(O() <= RAW(-107) + (int)AUTOSQ_MARGIN_HELD + 2, "no more than 10 dB over the carrier: %d", O());
+	run(20000, -103, 41, false);
+	CHECK(!chip, "nor does it open when it comes up 4 dB");
+	run(1000, -94, 30, false);
+	CHECK(chip, "a station 13 dB over the carrier opens it");
 	run(1000, -107, 45, false);
 	CHECK(!chip, "and it closes again");
 	tune(U1, 1);
@@ -84,7 +93,7 @@ int main(void)
 	run(5000, -107, 45, false);
 	CHECK(!chip, "the carrier's floor is kept");
 	run(4000, -115, 61, false);
-	CHECK(near(O(), RAW(-109), 2), "the carrier gone: the floor follows down, %d", O());
+	CHECK(near(O(), OPEN(-115), 2), "the carrier gone: the floor follows down, %d", O());
 
 	for (int i = 0; i < 12; i++) {        /* heard by a scan, 4 s a visit */
 		tune(46271250, 1);
@@ -98,9 +107,9 @@ int main(void)
 
 	tune(V1, 0);                          /* the noise itself comes and goes (a cable plugged in) */
 	run(5000, -105, 60, false);
-	CHECK(near(O(), RAW(-99), 2), "quieter: %d", O());
+	CHECK(near(O(), OPEN(-105), 2), "quieter: %d", O());
 	run(8000, -86, 75, false);
-	CHECK(near(O(), RAW(-80), 2) && !chip, "louder: %d", O());
+	CHECK(near(O(), OPEN(-86), 2) && !chip, "louder: %d", O());
 	run(8000, -40, 75, false);
 	CHECK(O() == 200, "never asks for more than -60 dBm: %d", O());
 
@@ -108,9 +117,9 @@ int main(void)
 		tune(43000000 + i * 1250, 1);
 		run(250, -115, 61, false);
 	}
-	CHECK(near(O(), RAW(-109), 3), "many frequencies: %d", O());
+	CHECK(near(O(), OPEN(-115), 3), "many frequencies: %d", O());
 	tune(U1, 1);
-	CHECK(near(O(), RAW(-109), 4), "a forgotten one starts from the band's noise: %d", O());
+	CHECK(near(O(), OPEN(-115), 4), "a forgotten one starts from the band's noise: %d", O());
 
 	/* every channel the radio can keep, each with its own floor and look: none forgotten, none mixed up */
 	for (unsigned list = 0; list < 20; list++) {
@@ -138,7 +147,7 @@ int main(void)
 		for (unsigned i = 0; i < 999; i++) {
 			AUTOSQ_Channel((uint16_t)i, f[i]);
 			tune(f[i], 1);
-			lost += !near(O(), RAW(-120 + (int)(i * 7u % 50u)) + 12, 3);
+			lost += !near(O(), RAW(-120 + (int)(i * 7u % 50u)) + (int)AUTOSQ_MARGIN, 3);
 			looks += AUTOSQ_Look(f[i], false, (uint16_t)(RAW(-120 + (int)(i * 7u % 50u)) - 17 + (int)(i % 3u))) != 0;
 		}
 		CHECK(!lost && !looks, "999 channels, list %u: %u floors and %u looks lost", list, lost, looks);
@@ -166,7 +175,7 @@ int main(void)
 	AUTOSQ_Forget(24);
 	AUTOSQ_Channel(24, V1);                /* written anew with another frequency */
 	tune(V1, 0);
-	CHECK(O() == 100, "channel 25 anew: nothing of the old one, %d", O());
+	CHECK(O() == 88 + AUTOSQ_MARGIN, "channel 25 anew: nothing of the old one, %d", O());
 	run(3000, -78, 75, false);
 	AUTOSQ_Channel(998, U1);
 	tune(U1, 1);
@@ -175,11 +184,11 @@ int main(void)
 	AUTOSQ_Forget(999);
 	for (int i = 0; i < 40; i++) {         /* two sides taking turns, one of them a VFO */
 		tune(V1, 0);
-		CHECK(near(O(), RAW(-72), 3), "side A, turn %d: %d", i, O());
+		CHECK(near(O(), OPEN(-78), 3), "side A, turn %d: %d", i, O());
 		run(100, -78, 75, false);
 		tune(43512500, 1);
 		run(100, -115, 61, false);
-		CHECK(near(O(), RAW(-109), 3), "side B, turn %d: %d", i, O());
+		CHECK(near(O(), OPEN(-115), 3), "side B, turn %d: %d", i, O());
 	}
 	AUTOSQ_Init();                         /* and what it learns stays there */
 	AUTOSQ_Channel(30, U2);
@@ -212,7 +221,7 @@ int main(void)
 		run(50, -115, 61, false);
 	}
 	tune(V1, 0);
-	CHECK(near(O(), RAW(-78), 3), "the floor follows over short visits: %d", O());
+	CHECK(near(O(), OPEN(-84), 3), "the floor follows over short visits: %d", O());
 
 	AUTOSQ_Init();                         /* narrow and wide are two */
 	tune(U1, 1);
@@ -220,7 +229,7 @@ int main(void)
 	AUTOSQ_Tune(U1, true, 1, false);
 	run(250, -100, 61, false);
 	tune(U1, 1);
-	CHECK(near(O(), RAW(-109), 3), "wide after narrow: %d", O());
+	CHECK(near(O(), OPEN(-115), 3), "wide after narrow: %d", O());
 
 	/* looks */
 	AUTOSQ_Init();
@@ -315,7 +324,7 @@ int main(void)
 	tune(U1, 1);
 	tune(V1, 0);
 	run(140, -75, 60, false);
-	CHECK(O() <= RAW(-91) + 12, "a noisy start of a call: opens at %d", O());
+	CHECK(O() <= OPEN(-91), "a noisy start of a call: opens at %d", O());
 	run(100, -75, 30, false);
 	CHECK(chip, "and the call is heard");
 

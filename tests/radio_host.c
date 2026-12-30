@@ -1407,7 +1407,7 @@ int main(void)
 		regs[0x65] = 61;
 		for (int i = 0; i < 300; i++)
 			RADIO_Tick();
-		CHECK(reg78 == (102 << 8 | 96) && RADIO_State() == RADIO_RX, "6 dB over the noise: %04X", reg78);
+		CHECK(reg78 == ((90 + AUTOSQ_MARGIN) << 8 | (84 + AUTOSQ_MARGIN)) && RADIO_State() == RADIO_RX, "5 dB over the noise: %04X", reg78);
 		rssi = 120;
 		regs[0x65] = 25;
 		for (int i = 0; i < 6000; i++)
@@ -1439,12 +1439,7 @@ int main(void)
 		CHECK(RADIO_State() == RADIO_RX && !RADIO_Carrier(), "AUTO: and a level under the open one");
 		rssi = 120;
 		RADIO_Tick();
-		CHECK(!RADIO_Carrier(), "AUTO: one reading is not enough");
-		RADIO_Tick();
-		CHECK(RADIO_Carrier(), "AUTO: two are");
-		for (int i = 0; i < 3; i++)
-			RADIO_Tick();
-		CHECK(RADIO_State() == RADIO_RX_OPEN && amp, "AUTO: a noisy station is heard");
+		CHECK(RADIO_Carrier() && RADIO_State() == RADIO_RX_OPEN && amp, "AUTO: one good reading, and a noisy station is heard");
 		regs[0x65] = 80;
 		for (int i = 0; i < 3; i++)
 			RADIO_Tick();
@@ -1470,6 +1465,18 @@ int main(void)
 		CHECK(RADIO_State() == RADIO_RX_OPEN, "AUTO: open again");
 		RADIO_Apply();
 		CHECK(!RADIO_Carrier(), "AUTO: a retune forgets it");
+		RADIO_Tick();
+		CHECK(!RADIO_Carrier() && !amp, "AUTO: the first reading after a retune is not believed alone");
+		rssi = 90;
+		regs[0x65] = 75;
+		glitch = 90;
+		for (int i = 0; i < 40; i++) {
+			RADIO_Tick();
+			CHECK(!RADIO_Carrier() && !amp, "AUTO: a jump of one reading there opens nothing (%d)", i);
+		}
+		glitch = 0;
+		rssi = 120;
+		regs[0x65] = 45;
 		gVfo.squelch = 5;
 		RADIO_Apply();
 		for (int i = 0; i < 100; i++)
@@ -1517,7 +1524,7 @@ int main(void)
 			RADIO_Tick();
 			steps++;
 		}
-		CHECK(steps == 5, "NRFB AUTO on VHF: 30 ms after the retune, then 20: %d", steps);
+		CHECK(steps == 4, "NRFB AUTO on VHF: 30 ms after the retune, then 10: %d", steps);
 		regs[0x65] = 64;
 		glitch = 90;
 		rssi = 90;
