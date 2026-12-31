@@ -59,6 +59,9 @@ called from the system's tick, so it covers an app that ends a transmission with
 never returns from its own `tick()`. How long the watchdog then takes, and whether that is short enough, is **not
 measured**; nobody should write a number for it until it is.
 
+Measured on 2026-12-31 on one NRFB radio (HW V1.7): the main loop held still for 3.9 s goes on, for 4.2 s the radio restarts. What the
+transmitter does in that time is still not measured.
+
 ## 4. Which pins an app may have (decided 2026-12-04: PC6 only; see section 10)
 
 Only **PC6** is measured free (`docs/RE-NOTES.md`). The allow table is written and holds PC6 alone

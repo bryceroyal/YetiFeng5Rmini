@@ -42,7 +42,8 @@ static void take(char *to, unsigned *n, const uint8_t *p, uint32_t len)
 
 void UART_Send(const uint8_t *p, uint32_t n) { take(s_cable, &s_cable_n, p, n); }
 uint32_t UART_SendStart(const uint8_t *p, uint32_t n) { take(s_cable, &s_cable_n, p, n); return n; }
-int  BT_Send(const uint8_t *p, uint16_t n) { take(s_air, &s_air_n, p, n); return 0; }
+static bool s_weak;                      /* a waiting send gives up */
+int  BT_Send(const uint8_t *p, uint16_t n) { if (s_weak) return -1; take(s_air, &s_air_n, p, n); return 0; }
 static int s_link = 9999;                /* what the link takes of one piece; -1: the phone is gone */
 int  BT_SendStart(const uint8_t *p, uint16_t n)
 {
@@ -186,6 +187,35 @@ int main(void)
 	MON_BtReceive((const uint8_t *)"!font get\r", 10);
 	ok(!strcmp(s_air, "@ok\r\n"), "and the link answers the next one");
 
+	/* an answer is cut while the sound goes out as lines or bytes */
+	for (int gone = 0; gone < 2; gone++) {
+		gAppsUptimeMs += 2;
+		MON_BtReceive((const uint8_t *)"!audio 2\r", 9);
+		gAppsUptimeMs += 2;
+		s_weak = true;
+		MON_BtReceive((const uint8_t *)"!font get\r", 10);
+		s_weak = false;
+		s_air_n = 0;
+		s_frames = 3;
+		s_made = 0;
+		s_link = gone ? -1 : 9999;
+		for (int i = 0; i < 5; i++)
+			MON_Pump();
+		if (gone)
+			ok(!s_sound, "an answer cut, then the phone is gone: the sound stops");
+		else
+			ok(s_sound && s_air_n == 2u + 3u * AUDIO_RAW && !strncmp(s_air, "\r\n&", 3), "an answer cut: a line end, then the sound goes on in whole frames");
+		s_link = 9999;
+		gAppsUptimeMs += 2;
+		MON_BtReceive((const uint8_t *)"!audio 0\r", 9);
+	}
+	s_air_n = 0;
+	gAppsUptimeMs += 2;
+	MON_BtReceive((const uint8_t *)"!font get\r", 10);
+	ok(!strcmp(s_air, "@ok\r\n") || !strcmp(s_air, "\r\n@ok\r\n"), "and the next command is answered");
+
 	printf(fails ? "FAIL: %d\n" : "all ok\n", fails);
 	return fails != 0;
 }
+
+uint32_t SYSTEM_WallMs(void) { return 0; }

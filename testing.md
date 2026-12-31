@@ -1370,6 +1370,12 @@ Tested on the PC with real recordings (not M17: only made-up signals), many made
 - [ ] The picture of the radio's screen still updates while listening, and Stop answers at once.
 - [ ] An older page or an older radio still plays Listen.
 
+## Remote control over a weak Bluetooth link
+
+- [x] A radio at the edge of the range, scanning, with a computer that reads its state all the time: links are lost and come back, the radio does not restart. (2026-12-31, NRFB HW V1.7, a build with the same change and a recorder: 45 lost links in 3 hours, no restart; before the change 9 restarts in 25 minutes)
+- [ ] The same on an NRF radio.
+- [ ] Listen over a link that gets weak: the sound stops, and it does not stay on after the link is lost.
+
 ## Listen with the FM radio
 
 - [x] FM RADIO open and playing, Listen on the Remote page: the station is heard on the phone.

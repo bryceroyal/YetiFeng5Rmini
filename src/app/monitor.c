@@ -8,6 +8,7 @@
 #include "app/remset.h"
 #include "bt/bt.h"
 #include "driver/bk4819.h"
+#include "driver/system.h"
 #include "driver/uart.h"
 #include "platform/jl_sdk/bt_le.h"
 
@@ -64,6 +65,35 @@ void MON_Clear(uint8_t x, uint8_t y, uint8_t w, uint8_t h)
 
 bool MON_OnBt(void) { return s_on_bt; }
 
+/* Answers over Bluetooth hold up the main loop, the keys and the screen while the link takes them. On a weak link each packet can
+ * take half a second: so one round of the loop answers for 3.8 s at most (BT_Send adds up to 2 s), or until BT_Send gives up. What is left is dropped; the phone asks again. */
+#define BT_ROUND_MS 3800u
+static bool     s_cut;                   /* the rest of this round's answers is dropped */
+static bool     s_cut_line;              /* a line was cut: a line end goes before the next thing sent */
+static bool     s_first;                 /* nothing answered in this round yet */
+static uint32_t s_round, s_round_ms;     /* the round (gAppsUptimeMs), and when its first answer began */
+
+static void bt_out(const uint8_t *p, unsigned n)
+{
+	if (s_cut)
+		return;
+	if (s_first) {
+		s_first = false;
+		s_round_ms = SYSTEM_WallMs();
+	}
+	if (BT_Send(p, (uint16_t)n) < 0 || SYSTEM_WallMs() - s_round_ms > BT_ROUND_MS)
+		s_cut = s_cut_line = true;
+}
+
+static void bt_round(void)               /* before a command from Bluetooth is run */
+{
+	if (s_round != gAppsUptimeMs) {
+		s_round = gAppsUptimeMs;
+		s_first = true;
+		s_cut = false;
+	}
+}
+
 void MON_Line(const char *s)
 {
 	unsigned n = 0;
@@ -96,22 +126,26 @@ void MON_Line(const char *s)
 		uint8_t k = (uint8_t)(s_out_n - s_out_i);
 		s_out_i = s_out_n;
 		if (s_on_bt)
-			(void)BT_Send(p, k);
+			bt_out(p, k);
 		else
 			UART_Send(p, k);
 	}
 	if (s_on_bt) {                       /* the line's end in the last packet, not in one of its own */
+		if (s_cut_line && !s_cut) {
+			s_cut_line = false;
+			bt_out((const uint8_t *)"\r\n", 2);
+		}
 		uint8_t t[22];
 		unsigned whole = n - n % 20u, k = 0;
 		if (whole)
-			(void)BT_Send((const uint8_t *)s, (uint16_t)whole);
+			bt_out((const uint8_t *)s, whole);
 		while (whole + k < n) {
 			t[k] = (uint8_t)s[whole + k];
 			k++;
 		}
 		t[k++] = '\r';
 		t[k++] = '\n';
-		(void)BT_Send(t, (uint16_t)k);
+		bt_out(t, k);
 		return;
 	}
 	UART_Send((const uint8_t *)s, n);
@@ -316,7 +350,7 @@ static bool run(const char *s)
 		s = after(s);
 		if (*s == '0') {
 			if (s_audio == 3u && s_out_i < s_out_n) {   /* the frame that waited: whole, before the reply */
-				(void)BT_Send((const uint8_t *)s_out + s_out_i, (uint16_t)(s_out_n - s_out_i));
+				bt_out((const uint8_t *)s_out + s_out_i, (unsigned)(s_out_n - s_out_i));
 				s_out_i = s_out_n;
 			}
 			AUDIO_Stop();
@@ -425,6 +459,8 @@ static void feed(Link_t *k, bool bt, const uint8_t *in, int got)
 				const char *l = skip(k->line + 1);
 				bool ok;
 				s_on_bt = bt;
+				if (bt)
+					bt_round();
 				s_why = 0;
 				ok = run(l);
 				if (!ok && s_why) {
@@ -485,6 +521,12 @@ void MON_Pump(void)
 	for (unsigned chunks = 0; chunks < (AUDIO_On() ? 30u : 6u); chunks++) {
 		int k;
 		uint8_t w = way();
+
+		if (w == 2u && s_cut_line && s_out_i >= s_out_n) {
+			if (!BT_SendStart((const uint8_t *)"\r\n", 2))
+				return;
+			s_cut_line = false;          /* or the phone is gone: found out below */
+		}
 
 		/* as bytes: the next 20 ms goes right after what is left, so that every packet leaves full. A part of a sound
 		 * frame waits for the next one (its last byte but one is never a '\r', unlike a line's), unless the picture

@@ -157,6 +157,67 @@ uint32_t SYSTEM_Ms(void)
 }
 
 #ifndef CORE_BUILD
+/* The clock counts only what it sees: while one call takes longer than a turn of the timer (175 ms), whole turns are missed. The
+ * Bluetooth controller does that on a weak link (8.3 s stood still, 0.8 s counted). Between SYSTEM_WallBegin and SYSTEM_WallEnd
+ * the timer's interrupt counts the turns; with the interrupts off, or not coming, each look at the clock finds one at most. */
+#define IRQ_TIMER2 6
+static volatile uint32_t s_turns;
+static uint32_t s_wall_from, s_wall_ms, s_missed;
+static bool s_wall;
+
+static inline __attribute__((always_inline)) void turn(void)
+{
+	if (T2_CON & 1u << 15) {
+		T2_CON |= 1u << 14;
+		s_turns++;
+	}
+}
+
+static IRQ_HANDLER void timer2_irq(void) { turn(); }
+
+static uint32_t wall_counts(void)        /* right over 3 hours */
+{
+	uint32_t was = IRQ_Save(), n;
+
+	turn();
+	n = T2_CNT & 0xFFFFu;
+	if (T2_CON & 1u << 15) {             /* turned over between the two */
+		turn();
+		n = T2_CNT & 0xFFFFu;
+	}
+	n += s_turns << 16;
+	IRQ_Restore(was);
+	return n;
+}
+
+uint32_t SYSTEM_WallMs(void)
+{
+	return s_wall ? s_wall_ms + (wall_counts() - s_wall_from) / (s_tps / 1000u) : SYSTEM_Ms() + s_missed;
+}
+
+void SYSTEM_WallBegin(void)
+{
+	if (!s_timer || s_wall)
+		return;
+	s_wall_ms = SYSTEM_WallMs();
+	T2_CON |= 1u << 14;
+	s_wall_from = wall_counts();
+	s_wall = true;
+	IRQ_Request(IRQ_TIMER2, 7, timer2_irq);
+}
+
+void SYSTEM_WallEnd(void)
+{
+	uint32_t ms;
+
+	if (!s_wall)
+		return;
+	ms = SYSTEM_WallMs();
+	IRQ_Free(IRQ_TIMER2);
+	s_wall = false;
+	s_missed = ms - SYSTEM_Ms();
+}
+
 /* A wait in real time on Timer 2, whatever the CPU clock: SYSTEM_DelayUs's loop runs about 4x short at 160 MHz
  * (Bluetooth connected, FM RADIO), so the spectrum's 3.2 ms settle became under 1 ms and it read the noise everywhere.
  * Without the timer: the loop. */

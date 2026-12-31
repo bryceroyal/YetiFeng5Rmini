@@ -33,6 +33,12 @@ void SYSTEM_WaitUs(uint32_t us);   /* in real time on the crystal timer, whateve
  * figure (main.c): a wait is not work (not in the core). */
 extern uint32_t gSystemWaited;
 
+/* The time as SYSTEM_Ms, but right too when a call between SYSTEM_WallBegin and SYSTEM_WallEnd takes longer than that clock can
+ * count (175 ms). For limits on waiting. Not in the core. */
+uint32_t SYSTEM_WallMs(void);
+void     SYSTEM_WallBegin(void);
+void     SYSTEM_WallEnd(void);
+
 /* Clear the watchdog as the stock app does: p33_or(0x80, 0x40) through the mask ROM (docs/EMULATOR.md).
  * Harmless if the watchdog isn't running. */
 void SYSTEM_WatchdogClear(void);

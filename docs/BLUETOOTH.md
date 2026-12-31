@@ -291,6 +291,13 @@ itself is in `hci_packet_handler` (`def124f`), on Sean's radio.
 frame still being handled, and so on without end: `!ping` answered in 45 ms, then `@err` for ever and a hung radio. `serve()` now refuses to run
 inside itself.
 
+**A restart on a weak link.** At the edge of the range one packet can hold the controller up for half a second, and `SYSTEM_Ms` counts only 175 ms
+of it (one turn of Timer 2). So the 2 s limit of `BT_Send` came far too late, a long answer added up, and the watchdog restarted the radio: 9 times in
+25 minutes with 23 lost links. `BT_Send` now takes its limit from `SYSTEM_WallMs`, where Timer 2's interrupt counts the turns, and clears the watchdog
+before each step. The answers of one round of the main loop get 3.8 s at most; the rest is dropped and the phone asks again. The same place with the
+change: 45 lost links in 3 hours, no restart. On a very weak link the screen and the keys can still stand still for up to about 7 s.
+Test: `tests/btweak_host.py`.
+
 **Pairing.** The confirm values take both addresses with their types. `adv_serial` advertises ours as public, and `SMP_Reset` was told
 random, so Windows got as far as the code and failed. Now it is told public.
 

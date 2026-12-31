@@ -287,6 +287,7 @@ check:
 	$(PYTHON) tests/system_wait_host.py
 	$(PYTHON) tests/autosq_host.py
 	$(PYTHON) tests/monitor_host.py
+	$(PYTHON) tests/btweak_host.py
 	$(PYTHON) tests/scanskip_host.py
 	$(PYTHON) tools/mkassets.py --check
 	$(PYTHON) tools/mkapi.py --check

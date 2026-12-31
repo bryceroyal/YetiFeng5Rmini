@@ -1164,29 +1164,43 @@ void BT_ClassicLink(int (*send)(const uint8_t *, uint16_t), void (*tick)(void))
 	s_cl_tick = tick;
 }
 
-/* Sends in notifications of up to 20 bytes. Waits (running the controller) while its buffers are full, up to 2 s. */
-int BT_Send(const uint8_t *data, uint16_t len)
+static int send_all(const uint8_t *data, uint16_t len)
 {
 	uint8_t att[GATT_MTU];
-	uint32_t t0 = SYSTEM_Ms();
+	uint32_t t0 = SYSTEM_WallMs();
+	bool sent;
 
-	if (s_cl_send)
-		return s_cl_send(data, len);
 	while (len) {
 		int k = len > GATT_CHUNK ? GATT_CHUNK : len;
-		if (!s_conn || !GATT_NotifyOn())
-			return -1;
 		int n = GATT_Notify(data, k, att);
-		while (!l2cap_send(L2CAP_CID_ATT, att, n)) {
-			if (!s_conn || (uint32_t)(SYSTEM_Ms() - t0) > 2000u)
+		do {
+			if (!s_conn || !GATT_NotifyOn() || SYSTEM_WallMs() - t0 > 2000u)
 				return -1;
-			BTLE_Tick();
-		}
+			SYSTEM_WatchdogClear();      /* every step came back, and the time is limited */
+			sent = l2cap_send(L2CAP_CID_ATT, att, n);
+			if (!sent)
+				BTLE_Tick();
+		} while (!sent);
 		data += k;
 		len = (uint16_t)(len - k);
 		BTLE_Tick();
 	}
 	return 0;
+}
+
+/* Sends in notifications of up to 20 bytes. Waits (running the controller) while its buffers are full. No packet is started after
+ * 2 s. The watchdog restarts the radio after 4 s (measured: 3.9 s pass, 4.2 s do not), and on a weak link one step can take 0.5 s
+ * and more: so it is cleared before each step. A step that never comes back still ends in a restart. */
+int BT_Send(const uint8_t *data, uint16_t len)
+{
+	int r;
+
+	if (s_cl_send)
+		return s_cl_send(data, len);
+	SYSTEM_WallBegin();                  /* on a weak link the controller takes longer than SYSTEM_Ms can count */
+	r = send_all(data, len);
+	SYSTEM_WallEnd();
+	return r;
 }
 
 /* one notification, if the controller has room for it now */

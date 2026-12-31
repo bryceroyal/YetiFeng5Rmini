@@ -13,6 +13,9 @@ static int bad;
 static uint8_t last[256];
 
 uint32_t SYSTEM_Ms(void) { return now; }
+uint32_t SYSTEM_WallMs(void) { return now; }
+void SYSTEM_WallBegin(void) { }
+void SYSTEM_WallEnd(void) { }
 void ll_hci_private_free_dma_rx(const uint8_t *p) { (void)p; frees++; }
 int le_hci_send_acl_packet(const uint8_t *p, uint16_t n)
 {
