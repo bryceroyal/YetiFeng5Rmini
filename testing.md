@@ -1376,6 +1376,11 @@ Tested on the PC with real recordings (not M17: only made-up signals), many made
 - [ ] The same on an NRF radio.
 - [ ] Listen over a link that gets weak: the sound stops, and it does not stay on after the link is lost.
 
+## The radio's name on the main screen
+
+- [x] The top line shows the short name between the signs and the battery: the first letters and the digits of a name of several words. (2026-12-31, NRF HW V1.0 and NRFB HW V1.7, read over the remote link)
+- [ ] It stays readable with every sign on (Bluetooth, key lock, scan, battery in %), and after the name is changed.
+
 ## Listen with the FM radio
 
 - [x] FM RADIO open and playing, Listen on the Remote page: the station is heard on the phone.

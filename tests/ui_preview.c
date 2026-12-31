@@ -191,6 +191,8 @@ static int meter_walk(void)
 	return 0;
 }
 
+char gRadioName[16] = "BLUE FOX 12";    /* store/name.c is not here; the bar shows BF12 */
+
 int main(int argc, char **argv)
 {
 	if (meter_walk())

@@ -1,5 +1,6 @@
 /* Open-UV5R-Mini: the main screen (layout in ui/screen_main.h). */
 #include "lang/lang.h"
+#include "store/name.h"
 #include "ui/screen_main.h"
 #include "driver/st7735s.h"
 #include "ui/helper.h"
@@ -97,6 +98,24 @@ static void draw_battery(const UiMain_t *v)
 	UI_DrawBattery(&s);                  /* the same as on every other screen (ui/status.c) */
 }
 
+/* the radio's name, short, in the place no sign uses (x 28-57): each word's first letter and the digits, "BLUE FOX 12" =
+ * "BF12"; a name of one word: its first five characters */
+static void draw_radio_name(void)
+{
+	char b[6], last = ' ';
+	const char *s = gRadioName;
+	uint8_t n = 0;
+
+	while (*s && *s != ' ')
+		s++;
+	bool words = *s;
+	for (s = gRadioName; *s && n < 5u; last = *s++)
+		if (*s != ' ' && (!words || last == ' ' || (uint8_t)(*s - '0') < 10u))
+			b[n++] = *s;
+	b[n] = 0;
+	UI_PrintString(b, 28, 2, COLOR_TEXT, COLOR_BAR, 1);
+}
+
 static void draw_status(const UiMain_t *v, bool full)
 {
 	const UiMain_t *o = &s_shown;
@@ -114,6 +133,8 @@ static void draw_status(const UiMain_t *v, bool full)
 		else
 			ST7735S_FillRect(12, 1, 15, 9, COLOR_BAR);
 	}
+	if (full)
+		draw_radio_name();
 	/* the icons sit left of x 102 so a battery percentage ("100%", from x 103) has room */
 	if (full || v->scan != o->scan || v->scan_hold != o->scan_hold)
 		flag_icon(&ICON_STATUS_SCAN, 58, v->scan, v->scan_hold ? COLOR_RX : COLOR_WARN);
