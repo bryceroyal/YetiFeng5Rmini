@@ -110,6 +110,7 @@ void     BK4819_SetPa(uint8_t bias, uint8_t gain);
 void     BK4819_TxMute(bool on);
 void     BK4819_SetMicGain(uint8_t gain);           /* 0..31, 0..63 on NRFB */
 void     BK4819_TxOn(void);
+void     BK4819_TxKill(void);                       /* from an exception: the transmitter off, whatever the bus was doing */
 void     BK4819_TxPrepare(bool pulse_cal);          /* start the synthesizer with the PA gate closed */
 void     BK4819_Beep(uint16_t hz);
 uint8_t  BK4819_GetNoise(void);

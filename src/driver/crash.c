@@ -1,6 +1,7 @@
 /* Open-UV5R-Mini: crash record, exception handlers and the safe start (driver/crash.h). */
 #include "lang/lang.h"
 #include "driver/crash.h"
+#include "driver/bk4819.h"
 #include "driver/irq.h"
 
 #define CRASH_MAGIC 0x43524153u      /* "CRAS" */
@@ -18,6 +19,18 @@ static volatile CrashRec_t R __attribute__((section(".ram2.crash")));
 static bool s_restarted, s_safe, s_stable;
 static uint32_t s_vec, s_pc;
 
+/* The first one only: another in here comes back to the handler, which then just waits. The watchdog takes about 8 s, and
+ * the carrier stayed on that long. */
+void CRASH_Note(uint32_t vec, uint32_t pc, uint32_t rets)
+{
+	if (R.vec)
+		return;
+	R.vec = vec + 1u;
+	R.pc = pc;
+	R.rets = rets;
+	BK4819_TxKill();
+}
+
 #ifdef __PI32V2__
 /* An exception: note it, then wait without clearing the watchdog, which restarts the radio. */
 #define EXC_HANDLER(n)                                                                  \
@@ -26,9 +39,7 @@ static uint32_t s_vec, s_pc;
 		uint32_t pc, rs;                                                                \
 		__asm__ volatile("%0 = reti" : "=r"(pc));                                       \
 		__asm__ volatile("%0 = rets" : "=r"(rs));                                       \
-		R.vec = (n) + 1u;                                                               \
-		R.pc = pc;                                                                      \
-		R.rets = rs;                                                                    \
+		CRASH_Note((n), pc, rs);                                                        \
 		for (;;)                                                                        \
 			;                                                                           \
 	}
@@ -55,9 +66,9 @@ void CRASH_Init(void)
 	R.up_ms = 0;
 	R.running = 1;
 #ifdef __PI32V2__
-	IRQ_SetVector(0, exc0);
-	IRQ_SetVector(1, exc1);
-	IRQ_SetVector(2, exc2);
+	IRQ_SetCore(0, exc0);
+	IRQ_SetCore(1, exc1);
+	IRQ_SetCore(2, exc2);
 #endif
 }
 
@@ -90,7 +101,7 @@ const char *CRASH_Text(void)
 
 	if (!s_restarted)
 		return 0;
-	q = s_vec ? TR_CRASH_E : TR_RESTARTED;   /* no exception noted: a hang (watchdog), or one in the FM receiver */
+	q = s_vec ? TR_CRASH_E : TR_RESTARTED;   /* no exception noted: a hang (watchdog) */
 	while (*q)
 		*p++ = *q++;
 	if (s_vec) {

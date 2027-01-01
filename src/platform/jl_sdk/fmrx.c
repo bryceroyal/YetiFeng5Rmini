@@ -7,6 +7,7 @@
 #include "app/apps.h"
 #include "bsp/ac695n.h"
 #include "driver/io.h"
+#include "driver/crash.h"
 #include "driver/irq.h"
 #include "driver/system.h"
 #include "driver/uart.h"
@@ -237,6 +238,7 @@ static void exc_log(uint32_t n, uint32_t pc, uint32_t rs);
 		gFmCrumb.exc = (n) + 1u;                                                        \
 		gFmCrumb.exc_pc = pc;                                                           \
 		gFmCrumb.exc_rets = rs;                                                         \
+		CRASH_Note((n), pc, rs);             /* the key beeps' DAC is open nearly always: this is the usual handler */ \
 		exc_log((n), pc, rs);                                                           \
 		if (gFmExc)                                                                     \
 			gFmExc((n), pc, rs);                                                        \
@@ -1252,6 +1254,7 @@ void FMRX_Close(void)
 	IRQ_GlobalOff();
 	if (!bt_on())                        /* Bluetooth (bt_le.c) keeps its interrupts while key beeps open and close */
 		IRQ_Init();
+	IRQ_CoreBack();
 	crumb(101);
 	if (s_mode & FMRX_DAC) {
 		audio_dac_stop(DAC);

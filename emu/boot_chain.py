@@ -205,6 +205,26 @@ def main():
 
     def ms(c):
         clock[0] += 1
+        if exc[1] and clock[0] >= exc[1]:    # the core finds a bad instruction here, in the middle of whatever runs
+            at = struct.unpack('<I', bytes(bus.read(0x2BF00 + 4 * exc[0], 4)))[0]
+            print('#exc %d %d %s %04X %04X' % (exc[0], clock[0], 'nobody' if at == sysm['irq_spurious'] else 'handler', bk.get(0x30, 0), bk.get(0x36, 0)), flush=True)
+            if at == sysm['irq_spurious']:
+                raise StopIteration
+            # no psr and reti in this emulator: the handler's push of them is left out, and its two looks at reti and rets are done here
+            code, back = bytes(bus.read(at, 24)), (c.pc, c.rets)
+            for o in range(2, 22, 2):
+                if code[o:o + 3] == b'\x64\xe0\x00' and code[o + 3] & 15 in (0, 3):
+                    def look(c, r=code[o + 3] >> 4, v=back[code[o + 3] & 15 == 3], end=at + o + 4):
+                        c.R[r], c.pc = v, end
+                    m.observe[at + o] = look
+            def note(c):
+                exc[2] += 1
+                if exc[2] == 1:
+                    print('#exc-note %d %x' % (c.R[0], c.R[1]), flush=True)
+            m.observe[sysm['CRASH_Note']] = note
+            c.pc = at + 2
+            exc[1] = 0
+            return
         ret(clock[0])
     m.observe[sysm['SYSTEM_Ms']] = ms
     if 'SYSTEM_WaitUntil' in sysm:
@@ -272,6 +292,8 @@ def main():
                     ext[c.R[0] + k & wrap] &= v
             ret(0)
 
+        table = [False]
+        exc = [0, 0, 0]                      # an exception to come: number, when; then how often its handler noted it
         phone = [0]
 
         def serve_line():
@@ -289,6 +311,11 @@ def main():
                 line = ''
             if line.startswith('KEYLATER '):  # as KEY, once the power-hold latch is low
                 later[0] = int(line[9:])
+                line = ''
+            if line.startswith('EXC '):      # EXC n ms [1]: exception n of the core in ms: what the handler writes to the BK4819, and its note. 1: IRQ_Init first, as Bluetooth's start
+                w = line.split()
+                exc[:] = [int(w[1]), clock[0] + int(w[2]), 0]
+                table[0] = len(w) > 3
                 line = ''
             if line.startswith('EXT '):      # the external flash as it is now, into a file
                 open(line[4:].strip(), 'wb').write(ext)
@@ -474,6 +501,10 @@ def main():
         def bk_write(c):
             r, v = c.R[0], c.R[1]
             bk[r] = v
+            if exc[2]:
+                print('#exc-bk %02X %04X' % (r, v), flush=True)
+                if r == 0x30:
+                    raise StopIteration
             if a.tones and r in (0x30, 0x38, 0x39, 0x51, 0x70, 0x71, 0x72):
                 print('#tone %d %02X %04X' % (clock[0], r, v), flush=True)
             if r == 0x59 and v & 0x8000:
@@ -504,6 +535,16 @@ def main():
         for n in sysm if not a.lcd else ():      # not drawn: it takes most of the time. The backlight is a pin: keep it real when pins are watched
             if (n.startswith('ST7735S_') and not (a.pins and n == 'ST7735S_SetBacklight')) or n in ('UI_PrintString', 'UI_MainDraw', 'UI_PrintPadded'):
                 m.observe[sysm[n]] = lambda c: ret()
+
+        def draw(c):
+            if table[0]:
+                table[0] = False
+                print('#exc-table', flush=True)
+                c.pc = sysm['IRQ_Init']
+            else:
+                ret()
+        if not a.lcd:
+            m.observe[sysm['UI_MainDraw']] = draw
         if a.texts:
             def text(c):
                 if sw[0] < 0 and bus.read(c.R[0], 7) == b'OFF NOW':

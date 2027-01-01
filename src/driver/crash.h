@@ -2,9 +2,9 @@
  *
  * The bootloader leaves the watchdog running and the main loop clears it every tick (driver/system.h), so a hang
  * ends in a watchdog restart. This adds:
- *   - handlers for the core's exceptions (vectors 0-2) from power-on: they note the vector and address, then stop
- *     clearing the watchdog, so the radio restarts cleanly (before, the vectors were set only when the FM radio
- *     opened; the FM receiver still puts its own in while it runs, which do the same);
+ *   - handlers for the core's exceptions (vectors 0-2) from power-on: they note the vector and address, switch the
+ *     transmitter off, then stop clearing the watchdog, so the radio restarts cleanly. The FM receiver's code puts its
+ *     own in while the DAC is open, for the key beeps too, so nearly always: they call CRASH_Note as well;
  *   - a record in RAM that start-up does not clear (.ram2): "running" is set at start and cleared at a deliberate
  *     power-off, so finding it set at start means the last run ended in a restart, not the power switch;
  *   - a safe start: after CRASH_SAFE_AFTER restarts in a row that each came within CRASH_STABLE_MS of power-on,
@@ -23,6 +23,7 @@
 
 void CRASH_Init(void);               /* at start-up, after the update-mode check */
 void CRASH_Tick(uint32_t uptime_ms); /* every tick */
+void CRASH_Note(uint32_t vec, uint32_t pc, uint32_t rets);   /* from an exception handler: kept for the next start, and the transmitter off */
 void CRASH_CleanOff(void);           /* before a deliberate power-off or restart */
 bool CRASH_Restarted(void);          /* the last run ended in a restart (exception or watchdog) */
 bool CRASH_Safe(void);               /* this is a safe start */

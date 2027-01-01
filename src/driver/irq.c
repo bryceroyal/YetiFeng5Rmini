@@ -15,6 +15,22 @@ static IRQ_HANDLER void irq_spurious(void)
 	gIrqCount[0]++;
 }
 
+/* The core exceptions' handlers (driver/crash.c): they stay through every IRQ_Init. Bluetooth's start, and a key beep with
+ * Bluetooth off, took them away: a crash then came back to the same instruction until the watchdog, and nothing was noted. */
+static void (*s_core[3])(void);
+
+void IRQ_SetCore(uint8_t n, void (*h)(void))
+{
+	s_core[n] = h;
+	IRQ_SetVector(n, h);
+}
+
+void IRQ_CoreBack(void)
+{
+	for (uint8_t i = 0; i < 3u; i++)
+		IRQ_SetVector(i, s_core[i]);
+}
+
 void IRQ_Init(void)
 {
 	uint32_t was = IRQ_Save();
@@ -26,6 +42,7 @@ void IRQ_Init(void)
 	for (unsigned i = 0; i < 32u; i++)   /* as JieLi's interrupt_init: all 32 IPCON words off */
 		IRQ_IPCON(i) = 0;
 	IRQ_IPMASK = 0;
+	IRQ_CoreBack();
 	IRQ_Restore(was);
 }
 

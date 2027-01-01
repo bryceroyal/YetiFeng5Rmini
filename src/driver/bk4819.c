@@ -543,6 +543,17 @@ void BK4819_SetPa(uint8_t bias, uint8_t gain)
 	BK4819_WriteRegister(BK4819_REG_36, bias ? (uint16_t)(bias << 8 | gain) : 0x007F);
 }
 
+/* The exception may have come in the middle of a transfer: chip select up ends it, and the data line is ours again. */
+void BK4819_TxKill(void)
+{
+	GPIO_SetBit(PIN_BK4819_SCN);
+	GPIO_ClearBit(PIN_BK4819_SCK);
+	GPIO_SetOutput(PIN_BK4819_SDATA);
+	BUS_DELAY();
+	BK4819_SetPa(0, 0);
+	BK4819_WriteRegister(BK4819_REG_30, 0);
+}
+
 /* Mic gain: REG_7D bits 0..4 on NRF and bits 0..5 on NRFB, as stock sets it when transmit starts (stock NRFB
  * 0x01E507E2: (REG_7D & ~0x3F) | (calibration 0xF210 & 0x3F); NRF 0x01E504FE the same with 0x1F). The mask is the
  * variant's: a 6-bit calibration byte cut to 5 bits made the microphone much quieter (2026-12-05). */
