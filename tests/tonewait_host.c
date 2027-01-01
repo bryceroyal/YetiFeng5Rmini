@@ -35,7 +35,10 @@ int main(void)
 
 	/* it went, and a signal comes: a stop at once */
 	CHECK(!TONEWAIT_Stop(5, false, 90, t += 250), "gone");
-	CHECK(TONEWAIT_Stop(5, true, 140, t += 250), "a new one: a stop at once");
+	CHECK(!TONEWAIT_Stop(5, true, 140, t += 250), "missed by one look: the same signal");
+	CHECK(!TONEWAIT_Stop(5, false, 90, t += 250) && !TONEWAIT_Stop(5, true, 140, t += 980), "0.98 s: still");
+	CHECK(!TONEWAIT_Stop(5, false, 90, t += 250) && !TONEWAIT_Stop(5, false, 90, t += 500), "gone");
+	CHECK(TONEWAIT_Stop(5, true, 140, t += 532), "a second: a new one, a stop at once");
 	TONEWAIT_Missed(5, 140, t);
 	CHECK(!TONEWAIT_Stop(5, true, 140, t += 250), "the old kind again: passed over at once too");
 	/* heard with the tone: all forgotten, and a signal without it after that is looked at every second for a while */
@@ -63,20 +66,77 @@ int main(void)
 	TONEWAIT_Clear();
 	TONEWAIT_Heard(5, t);
 	(void)passes(5, 140, &t, 250);
-	CHECK(!TONEWAIT_Stop(5, false, 90, t += 250) && TONEWAIT_Stop(5, true, 140, t += 250), "gone and back: a stop at once");
-	for (unsigned i = 0; i < TONEWAIT_TAIL + 1; i++)
+	CHECK(!TONEWAIT_Stop(5, false, 90, t += 250) && TONEWAIT_Stop(5, true, 140, t += 1032), "gone and back: a stop at once");
+	for (unsigned i = 0; i < TONEWAIT_TAIL + 3u; i++)
 		CHECK(!TONEWAIT_Stop(5, false, 90, t += 250), "quiet after a call");
-	for (unsigned i = 0; i < 6; i++) {
+	for (unsigned i = 0; i < 6; i++) {       /* one stop was counted, and 5 s without a signal took it off */
 		unsigned n = passes(5, 140, &t, 250);
-		CHECK(n == WANT[i], "and forgotten: %u, %u", i, n);
+		CHECK(n == WANT[i], "the call is over: %u, %u", i, n);
 	}
-	/* seven passes without a signal forget it */
+	/* one stop less for every 5 s without a signal, whatever a pass takes: seven of them forget it all */
+	static const unsigned STEP[] = { 40, 200, 250, 2600, 6000 };
+	for (unsigned s = 0; s < 5; s++)
+		for (unsigned q = 0; q <= 8; q++) {
+			unsigned step = STEP[s], each = (5000u + 31u) / step + 1u;   /* passes for one of them, with the clock's 16 ms */
+			TONEWAIT_Clear();
+			for (unsigned i = 0; i < 9; i++)
+				(void)passes(5, 140, &t, 250);
+			for (unsigned i = 0; i <= q * each; i++)
+				CHECK(!TONEWAIT_Stop(5, false, 90, t += step), "quiet");
+			CHECK(TONEWAIT_Stop(5, true, 140, t += 1032), "then a signal: a stop at once (%u ms a pass)", step);
+			TONEWAIT_Missed(5, 140, t);
+			unsigned n = passes(5, 140, &t, 250), want = WANT[(q > 6 ? 0 : 7 - q) + 1];
+			CHECK(n == want, "%u times 5 s, %u ms a pass: %u left out, not %u", q, step, n, want);
+		}
+	/* somebody else's conversation: 3 s on, 1.5 s off, a pass every 200 ms: the pauses do not wipe the count out */
 	TONEWAIT_Clear();
-	for (unsigned i = 0; i < 9; i++)
-		(void)passes(5, 140, &t, 250);
-	for (unsigned i = 0; i < 7; i++)
-		CHECK(!TONEWAIT_Stop(5, false, 90, t += 250), "quiet");
-	CHECK(passes(5, 140, &t, 250) == 0 && passes(5, 140, &t, 250) == 0 && passes(5, 140, &t, 250) == 0 && passes(5, 140, &t, 250) == 1, "forgotten");
+	{
+		unsigned stops = 0;
+		uint32_t t0 = t;
+		while ((t += 200) - t0 < 300000u)
+			if (TONEWAIT_Stop(5, (t - t0) % 4500u < 3000u, 140, t)) {
+				stops++;
+				TONEWAIT_Missed(5, 140, t += 650);
+			}
+		CHECK(stops < 100, "5 minutes of it: %u stops", stops);
+		printf("5 minutes of somebody else's talk: %u stops\n", stops);
+	}
+	/* a weak signal that every second look misses: 15 minutes of it */
+	TONEWAIT_Clear();
+	{
+		unsigned stops = 0, i = 0;
+		uint32_t t0 = t;
+		while ((t += 200) - t0 < 900000u)
+			if (TONEWAIT_Stop(5, i++ & 1u, 140, t)) {
+				stops++;
+				TONEWAIT_Missed(5, 140, t += 650);
+			}
+		CHECK(stops < 200, "flicker: %u stops", stops);
+		printf("15 minutes of a weak signal that flickers: %u stops\n", stops);
+	}
+	/* a quiet that began when the clock of 16 ms reads 0 counts from there */
+	TONEWAIT_Clear();
+	t = (t | 0xFFFFFu) + 1u;
+	for (unsigned i = 0; i < 5; i++)
+		TONEWAIT_Missed(5, 140, t);
+	CHECK(!TONEWAIT_Stop(5, false, 90, t) && !TONEWAIT_Stop(5, false, 90, t += 5040), "quiet");
+	TONEWAIT_Missed(5, 140, t);
+	{
+		unsigned n = passes(5, 140, &t, 250);
+		CHECK(n == WANT[5], "one taken off: %u left out", n);
+	}
+	/* two looks within one step of that clock, at each of its readings: no time has passed */
+	for (unsigned i = 0; i < 64; i++) {
+		TONEWAIT_Clear();
+		t = (t | 15u) + 1u;
+		for (unsigned m = 0; m < 5; m++)
+			TONEWAIT_Missed(5, 140, t);
+		CHECK(!TONEWAIT_Stop(5, false, 90, t) && !TONEWAIT_Stop(5, false, 90, t + 7), "quiet");
+		CHECK(!TONEWAIT_Stop(5, true, 140, t + 11), "the same signal, 11 ms later, clock %u", (unsigned)(t / 16u & 0xFFFFu));
+		TONEWAIT_Missed(5, 140, t);
+		unsigned n = passes(5, 140, &t, 250);
+		CHECK(n == WANT[6], "nothing taken off: %u left out", n);
+	}
 
 	/* a long list: a pass takes 3 s, and nothing is left out for longer than 5 s and a pass */
 	TONEWAIT_Clear();

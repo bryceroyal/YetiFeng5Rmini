@@ -7,6 +7,7 @@ typedef struct {
 	uint16_t at;                      /* the last stop, in 16 ms */
 	uint8_t  look;
 	uint8_t  missed : 3, left : 5;    /* stops in a row, passes still to go by; a free place has no tail and no stops */
+	uint16_t quiet;                   /* since when nothing is there, in 16 ms and never 0 then; 0: a signal is */
 } Wait_t;
 static Wait_t s_w[TONEWAIT_N];
 static uint8_t s_n;                       /* places in use: 0 most of the time, and then nothing is looked for */
@@ -62,6 +63,7 @@ void TONEWAIT_Missed(uint32_t key, uint16_t look, uint32_t now_ms)
 	w->left = w->missed <= TONEWAIT_FREE ? 0 : (uint8_t)(1u << (w->missed - TONEWAIT_FREE - 1u)) & 31u;
 	w->look = (uint8_t)(look > 255u ? 255u : look);
 	w->at = now;
+	w->quiet = 0;
 }
 
 void TONEWAIT_Heard(uint32_t key, uint32_t now_ms)
@@ -72,29 +74,38 @@ void TONEWAIT_Heard(uint32_t key, uint32_t now_ms)
 	w->tail = TONEWAIT_TAIL;
 	w->missed = w->left = 0;
 	w->at = now;
+	w->quiet = 0;
 }
 
 bool TONEWAIT_Stop(uint32_t key, bool hit, uint16_t look, uint32_t now_ms)
 {
 	Wait_t *w = find(key);
+	uint16_t now = (uint16_t)(now_ms / 16u), since = now ? now : 0xFFFFu;
 
 	if (!w)
 		return hit;
-	if (!hit) {                       /* gone: the next signal gets its stop, and a while without one forgets it all */
-		w->left = 0;
+	if (!hit) {                       /* gone: after a second the next signal gets its stop, and a while forgets it all */
 		if (w->tail)
 			w->tail--;
-		if (w->missed)
+		if (!w->quiet)
+			w->quiet = since;
+		else if (w->missed && (uint16_t)(now - w->quiet) >= TONEWAIT_QUIET_MS / 16u) {
 			w->missed--;
+			w->left = 0;
+			w->quiet = since;
+		}
 		if (!used(w))
 			s_n--;
 		return false;
 	}
-	if (!w->left || look >= (uint16_t)(w->look + TONEWAIT_LOUDER) || (uint16_t)(now_ms / 16u - w->at) >= (w->tail ? TONEWAIT_TAIL_MS : TONEWAIT_MS) / 16u)
+	if (w->quiet && (uint16_t)(now - w->quiet) >= TONEWAIT_GONE_MS / 16u)
+		w->left = 0;
+	w->quiet = 0;
+	if (!w->left || look >= (uint16_t)(w->look + TONEWAIT_LOUDER) || (uint16_t)(now - w->at) >= (w->tail ? TONEWAIT_TAIL_MS : TONEWAIT_MS) / 16u)
 		return true;
 	w->left--;
 	return false;
 }
 
-_Static_assert(sizeof(Wait_t) == 8 && TONEWAIT_TAIL < 32u && FREQ_MAX < 1u << 27, "small");
+_Static_assert(sizeof(Wait_t) == 12 && TONEWAIT_TAIL < 32u && FREQ_MAX < 1u << 27, "small");
 _Static_assert(1u << (7u - TONEWAIT_FREE - 1u) == TONEWAIT_MOST && TONEWAIT_MOST < 32u, "7 stops counted, 5 bits of passes");

@@ -984,6 +984,14 @@ static void tail_cut(bool sq)
 	}
 }
 
+/* What 10 ms without the receive tone count toward TONE_LOST: 1 in a call with AUTO while the noise says the signal is
+ * there (a pause can read AUTOSQ_QUIET), else 12: 200 ms, as without AUTO. So a fade uses the time up sooner. */
+#define TONE_LOST 240u
+static uint8_t tone_step(void)
+{
+	return s_state == RADIO_RX_OPEN && gVfo.squelch == SQUELCH_AUTO && s_demod == D_FM && BK4819_GetNoise() < AUTOSQ_QUIET ? 1u : 12u;
+}
+
 uint32_t RADIO_SqEnd(bool stop)
 {
 	uint32_t r = s_closed | (uint32_t)s_gaps << 3, now = s_rssi / 2u & 0xFFu, level = s_level;
@@ -1041,7 +1049,8 @@ void RADIO_Tick(void)
 		return;
 	}
 	/* Tone squelch: heard for 30 ms to open, missing for 200 ms to close (DCS and CTCSS decoders drop out briefly
-	 * on a weak signal). */
+	 * on a weak signal). With SQUELCH AUTO a call that had the tone stays open for 2.4 s without it while the signal is
+	 * clearly there: on two drives with weak stations 2 of 3 cuts by a lost tone were over by then (323 cuts). */
 	if (gVfo.rx_tone) {
 		if (BK4819_CssIn(r0c, css_kind(gVfo.rx_tone))) {
 			s_tone_miss = 0;
@@ -1049,7 +1058,7 @@ void RADIO_Tick(void)
 				s_tone_heard = true;
 		} else {
 			s_tone_count = 0;
-			if (s_tone_miss < 20u && ++s_tone_miss == 20u)
+			if (s_tone_miss < TONE_LOST && (s_tone_miss += tone_step()) >= TONE_LOST)
 				s_tone_heard = false;
 		}
 	}

@@ -1497,6 +1497,83 @@ int main(void)
 			RADIO_Tick();
 		CHECK(RADIO_State() == RADIO_RX && !amp, "and closes after it");
 
+		/* a receive tone lost in a call: AUTO stays 2.4 s while the signal is there */
+#define CALL(level, noise) do { css_heard_mask = 0; rssi = 90; regs[0x65] = 61; ticks(60); rssi = (level); regs[0x65] = (noise); \
+		css_heard_mask = 1u << BK4819_TONE_CTCSS; ticks(60); CHECK(RADIO_State() == RADIO_RX_OPEN, "a call with its tone"); css_heard_mask = 0; } while (0)
+		gVfo.rx_tone = 885;
+		RADIO_Apply();
+		CALL(120, 25);
+		ticks(239);
+		CHECK(RADIO_State() == RADIO_RX_OPEN && amp, "2.39 s without the tone: still heard");
+		ticks(1);
+		CHECK(RADIO_State() == RADIO_RX && !amp, "2.4 s: shut");
+		css_heard_mask = 0;
+		ticks(500);
+		CHECK(RADIO_State() == RADIO_RX, "and the signal alone does not open it again");
+		CALL(120, 25);
+		ticks(200);
+		css_heard_mask = 1u << BK4819_TONE_CTCSS;
+		ticks(1);
+		css_heard_mask = 0;
+		ticks(239);
+		CHECK(RADIO_State() == RADIO_RX_OPEN, "the tone back once: the time starts again");
+		CALL(120, 25);
+		regs[0x65] = AUTOSQ_QUIET;
+		ticks(19);
+		CHECK(RADIO_State() == RADIO_RX_OPEN, "noisy: 200 ms as ever");
+		ticks(1);
+		CHECK(RADIO_State() == RADIO_RX, "and then shut");
+		CALL(120, 25);
+		ticks(238);
+		regs[0x65] = 61;
+		ticks(1);
+		CHECK(RADIO_State() == RADIO_RX, "a noisy reading at the very end: shut, and the count does not run over");
+		ticks(300);
+		CHECK(RADIO_State() == RADIO_RX, "nor later");
+		CALL(120, 25);
+		ticks(100);
+		rssi = 90;
+		regs[0x65] = 61;
+		ticks(20);
+		CHECK(RADIO_State() == RADIO_RX && !amp, "the signal gone in that time: shut with it");
+		CALL(120, 25);
+		{	/* the ordinary end, signal and tone gone together: as soon as ever */
+			int n = 0;
+			rssi = 90;
+			regs[0x65] = 61;
+			while (RADIO_State() == RADIO_RX_OPEN && n < 300) {
+				ticks(1);
+				n++;
+			}
+			CHECK(n == 16, "the ordinary end: shut after %d ticks", n);
+		}
+		CALL(120, 25);
+		for (int i = 0; i < 10; i++) {       /* a fading station: 50 ms of noise in every 300 */
+			regs[0x65] = 45;
+			ticks(1);
+			regs[0x65] = 25;
+			ticks(5);
+		}
+		CHECK(RADIO_State() == RADIO_RX_OPEN, "single noisy readings do not end it");
+		gVfo.squelch = 3;
+		RADIO_Apply();
+		css_heard_mask = 1u << BK4819_TONE_CTCSS;
+		rssi = 200;
+		ticks(60);
+		CHECK(RADIO_State() == RADIO_RX_OPEN, "level 3 with the tone");
+		css_heard_mask = 0;
+		ticks(19);
+		CHECK(RADIO_State() == RADIO_RX_OPEN, "a level: 190 ms");
+		ticks(1);
+		CHECK(RADIO_State() == RADIO_RX, "a level: 200 ms as ever");
+		gVfo.squelch = SQUELCH_AUTO;
+		gVfo.rx_tone = 0;
+		RADIO_Apply();
+		rssi = 90;
+		regs[0x65] = 61;
+		ticks(300);
+#undef CALL
+
 		/* the chip's squelch deaf to it (VHF, 2026-12-23): AUTO opens by the same limits itself */
 		noise = true;
 		rssi = 120;

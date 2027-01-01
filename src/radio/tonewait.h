@@ -4,7 +4,10 @@
  * (a repeater that stays on, or says its name, without the tone): somebody may answer any moment, so for the first stops
  * it is not passed for longer than a second.
  *
- * It is still looked at on every pass: when it goes, or gets clearly stronger, the next stop there is a normal one.
+ * It is still looked at on every pass: when it goes for a second, or gets clearly stronger, the next stop there is a normal
+ * one. Not when a single look misses it: a weak one flickers, and took 40 % of the scan's time that way (calculated). The
+ * count goes back slowly, one for every 5 s without a signal: in somebody else's conversation the pauses are 1 to 2 s, and
+ * with a short list, which passes in 0.2 s, each of them wiped it out (287 stops in 16 min, radio, 2026-12-30).
  * No hardware in here (tests/tonewait_host.c). */
 #ifndef RADIO_TONEWAIT_H
 #define RADIO_TONEWAIT_H
@@ -16,6 +19,8 @@
 #define TONEWAIT_FREE    2u      /* stops in a row before any pass is left out: a tone can be missed once */
 #define TONEWAIT_MOST    16u     /* passes: 1, 2, 4, 8, 16 */
 #define TONEWAIT_MS      5000u   /* and never longer than this, for a long list */
+#define TONEWAIT_GONE_MS 1000u   /* without a signal: the next one is somebody else */
+#define TONEWAIT_QUIET_MS 5000u  /* without a signal, for one stop less in the count */
 #define TONEWAIT_TAIL    20u     /* stops after a call with the tone, about half a minute */
 #define TONEWAIT_TAIL_MS 1000u   /* and never longer than this between them */
 #define TONEWAIT_LOUDER  12u     /* 6 dB: somebody else, perhaps with the tone */
