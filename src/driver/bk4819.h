@@ -104,6 +104,7 @@ void     BK4819_TxMonitor(bool on);                  /* tone heard locally, mic 
 void     BK4819_CssScanStart(void);
 /* BK4819_TONE_DCS_N: *value = the 23-bit word heard; BK4819_TONE_CTCSS: *value = 0.1 Hz; BK4819_TONE_OFF: nothing */
 BK4819_Tone_t BK4819_CssScanRead(uint32_t *value);
+uint32_t BK4819_CssCtcss(void);          /* the CTCSS tone alone, whatever it says of DCS: 0.1 Hz, 0 none */
 bool     BK4819_CssHeard(BK4819_Tone_t kind);
 bool     BK4819_CssIn(uint16_t r0c, BK4819_Tone_t kind);   /* the same from a REG_0C word already read */
 void     BK4819_SetPa(uint8_t bias, uint8_t gain);

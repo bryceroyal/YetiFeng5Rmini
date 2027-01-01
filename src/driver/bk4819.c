@@ -407,23 +407,27 @@ void BK4819_CssScanStart(void)
 	BK4819_WriteRegister(BK4819_REG_30, 0xBFF1);
 }
 
+/* REG_68 bit 15 clear = a CTCSS frequency, returned here in 0.1 Hz (stock: raw * 100000 / 206489, the inverse of
+ * BK4819_SetCtcss). */
+uint32_t BK4819_CssCtcss(void)
+{
+	uint16_t r = BK4819_ReadRegister(BK4819_REG_68);
+
+	return r & 0x8000u ? 0 : (uint32_t)(r & 0x1FFFu) * 100000u / 206489u;
+}
+
 /* What the scan heard, as stock sub_01E4ECB4 reads it: REG_69 bit 15 clear = a DCS word (REG_69 low 12 bits above
- * REG_6A low 12 bits); else REG_68 bit 15 clear = a CTCSS frequency, returned here in 0.1 Hz (stock: raw * 100000 /
- * 206489, the inverse of BK4819_SetCtcss). */
+ * REG_6A low 12 bits); else a CTCSS frequency. */
 BK4819_Tone_t BK4819_CssScanRead(uint32_t *value)
 {
-	uint16_t hi = BK4819_ReadRegister(BK4819_REG_69), r;
+	uint16_t hi = BK4819_ReadRegister(BK4819_REG_69);
 
 	if (!(hi & 0x8000u)) {
 		*value = (uint32_t)(hi & 0xFFFu) << 12 | (BK4819_ReadRegister(BK4819_REG_6A) & 0xFFFu);
 		return BK4819_TONE_DCS_N;
 	}
-	r = BK4819_ReadRegister(BK4819_REG_68);
-	if (!(r & 0x8000u)) {
-		*value = (uint32_t)(r & 0x1FFFu) * 100000u / 206489u;
-		return BK4819_TONE_CTCSS;
-	}
-	return BK4819_TONE_OFF;
+	*value = BK4819_CssCtcss();
+	return *value ? BK4819_TONE_CTCSS : BK4819_TONE_OFF;
 }
 
 /* DTMF decoder on receive, as stock sub_01E4D40A: REG_24 = 0x8A7F (V0.04: 0x87FF), REG_3F = 0x0800 (only the "DTMF

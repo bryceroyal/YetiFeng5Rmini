@@ -2475,7 +2475,8 @@ static void entry_tick(void)
 }
 
 /* ------------------------------------------------------------------------------------------- tone scan
- * As the stock tone scan: the chip's sub-audio scan, read every 100 ms; a result read twice in a row is kept, in
+ * As the stock tone scan, but read every 250 ms instead of 100: in another project's test on the air (OakAtsume's
+ * RadioFoundry, 2026-12) 100 ms named the right tone 7 of 24 times, 250 ms 13 of 14. A result read twice in a row is kept, in
  * the receive tone, the transmit tone or both by stock setting 0x2B (0 both, 1 receive, 2 transmit). */
 static void tscan_start(void)
 {
@@ -2502,12 +2503,18 @@ static void tscan_tick(void)
 	uint32_t v;
 	uint16_t t = 0;
 
-	if (!s_tscan || (s_tscan_ms += APP_TICK_MS) < 100u)
+	if (!s_tscan || (s_tscan_ms += APP_TICK_MS) < 250u)
 		return;
 	s_tscan_ms = 0;
 	switch (BK4819_CssScanRead(&v)) {
+	case BK4819_TONE_DCS_N:
+		t = TONE_FromDcsWord(v);
+		if (t)
+			break;
+		/* the BK4819 takes a CTCSS tone for a DCS word too (100.0: AAA AAA or 555 555, no code): that doesn't hide the tone */
+		v = BK4819_CssCtcss();
+		/* fall through */
 	case BK4819_TONE_CTCSS: t = TONE_FromCtcss(v); break;
-	case BK4819_TONE_DCS_N: t = TONE_FromDcsWord(v); break;
 	default: break;
 	}
 	if (!t) {

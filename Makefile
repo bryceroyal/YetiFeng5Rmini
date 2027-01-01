@@ -284,6 +284,7 @@ check:
 	$(PYTHON) tests/scan_candidate_host.py
 	$(PYTHON) tests/scantwin_host.py
 	$(PYTHON) tests/tonewait_host.py
+	$(PYTHON) tests/tscan_host.py
 	$(PYTHON) tests/system_wait_host.py
 	$(PYTHON) tests/autosq_host.py
 	$(PYTHON) tests/monitor_host.py

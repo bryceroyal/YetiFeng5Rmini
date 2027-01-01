@@ -1411,3 +1411,23 @@ Tested on the PC with real recordings (not M17: only made-up signals), many made
 - [ ] Listen on a channel or VFO is about as loud as on FM radio, and loud voices do not crackle. On a radio with the wire and one without.
 - [ ] Remote page: Listen opens a drawer; the preamp and cut change the loudness while it plays, and are kept.
 - [ ] Remote page: dragging the Listen equalizer and its Q slider changes the sound while it plays; Clear voice makes speech easier to follow. On a phone too.
+
+## A crash while sending; signals without the receive tone; the tone scan
+
+- [x] Emulator, NRF and NRFB: an exception of the core while it sends writes REG_36 = 007F and REG_30 = 0 at once, and is noted for the next start, also after Bluetooth's start has reset the interrupt table (`node tests/crash_emu.mjs`). A crash after each step of a transfer to the chip: `python tests/txkill_host.py`.
+- [ ] Transmit, receive, key beeps, FM radio and Bluetooth start and stop as before.
+- [x] Two radios (4819 and 4829): PTT on a channel, and on a VFO with LOW and HIGH, sends; HIGH arrives 3 to 5 dB stronger. A VFO with POWER OFF sends nothing, also after the radio was off and on (2027-01-01).
+- [ ] The same: the voice sounds clear on another radio.
+- [ ] Scan with a receive tone set, a short list, while somebody else talks on that frequency with another tone: fewer stops than before.
+- [ ] The same, and then a call with the right tone: it is heard within about 5 s.
+- [ ] A weak steady signal that comes and goes in the noise, on a channel with a receive tone: the scan does not stop there on every pass.
+- [x] TONE SCAN, a radio that sends DCS 023 inverted: found as D047N, its other name, each time, with the BK4819 (chip ID 4819) and the FD6818B (4829) (2027-01-01).
+- [x] The same with CTCSS 100.0: found each time with the 4829 (two NRFB radios), within about 0.5 s. With the 4819 (two NRF radios): never, before the fix below (2027-01-01).
+- [x] On the PC: a CTCSS tone that the BK4819 takes for a DCS word too is found (`python tests/tscan_host.py`, with readings of those radios).
+- [x] TONE SCAN on two radios with the 4819 and that fix: CTCSS 88.5, 100.0 and 192.8 and DCS 023 are found, 51 results, all right, CTCSS in about 0.5 s, DCS in 0.8 s (2027-01-01).
+- [ ] The same with a weak signal.
+
+## Version names (make YETI=...)
+
+- [ ] `node tests/about_emu.mjs build/fw` (and the NRFB image): a build with `make YETI=22` (a test build) or `make YETI=270101` (a finished one, by its date) is named `1.0.29b-Yeti22`. The menu shows the Yeti name, ABOUT and SYSTEM INFO show the official version and the Yeti name, each whole. Without `YETI` nothing changes.
+- [ ] On the radio: MENU, ABOUT, then 1.
