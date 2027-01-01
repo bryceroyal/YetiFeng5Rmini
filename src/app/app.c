@@ -4824,6 +4824,8 @@ static void start_from_stock(void)
 static void start_side(uint8_t side)
 {
 	gVfo = s_side[side].vfo;
+	gVfo.tx_freq = 0;                    /* after a cable write this can be the channel's on the screen: it was saved as a shift */
+	gVfo.rx_only = false;
 	s_mr = false;
 	s_ch = -1;
 	s_ch_name[0] = 0;
