@@ -11,7 +11,8 @@
 #define FW_TARGET  (gVariant.target)     /* the only kind of radio this build is for (AGENTS.md rule 4) */
 
 const char *VERSION_Build(void);
-const char *VERSION_Show(void);        /* the tag's number, or the commit: what the screens show */
+const char *VERSION_Show(void);        /* the tag's number, the commit or the Yeti name: what the menu shows */
+void VERSION_About(const char **version, const char **build);   /* ABOUT's two lines: each at most 11 characters are seen */
 
 const char *VERSION_Radio(void);       /* stock base shown in ABOUT */
 

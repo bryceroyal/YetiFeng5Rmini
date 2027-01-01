@@ -46,23 +46,33 @@ static void fill(void)
 	*p = 0;
 }
 
-/* the release's number when built from a tag (v1.0.21, v1.0.21-web), else the commit (v1.0.20-3-g1ed9e7e,
- * 1ed9e7e-web): as the system's own screens show it (app/version.c FW_SHOW) */
-static const char *version(void)
+/* a part of the build id, up to the next '-' */
+static const char *part(char v[12], const char *b)
 {
-	static char v[12];
-	const char *b = VERSION_Build();
 	unsigned n = 0;
 
-	for (const char *p = b; *p; p++)
+	for (; b[n] && b[n] != '-' && n < 11; n++)
+		v[n] = b[n];
+	v[n] = 0;
+	return v;
+}
+
+/* the release's number when built from a tag (v1.0.21, v1.0.21-web), else the commit (v1.0.20-3-g1ed9e7e,
+ * 1ed9e7e-web): as the system's own screens show it (app/version.c FW_SHOW). make YETI=22 (1.0.29b-Yeti22-c2f2): BUILD
+ * is the Yeti name alone, so that it is seen whole. */
+static void version(void)
+{
+	static char v[12], y[12];
+	const char *b = VERSION_Build();
+
+	s_p.value[7] = b;
+	for (const char *p = b; *p; p++) {
 		if (p[0] == '-' && p[1] == 'g')
 			b = p + 2;
-	b += *b == 'v';
-	while (b[n] && b[n] != '-' && n < sizeof v - 1) {
-		v[n] = b[n];
-		n++;
+		if (p[0] == '-' && p[1] == 'Y')
+			s_p.value[7] = part(y, p + 1);
 	}
-	return v;
+	s_p.value[6] = part(v, b + (*b == 'v'));
 }
 
 static void enter(void)
@@ -99,8 +109,9 @@ static void enter(void)
 	s_p.label[3] = TR_CHANNELS; s_p.value[3] = s_chans;
 	s_p.label[4] = TR_TX_LOCK;  s_p.value[4] = s_lock;
 	s_p.label[5] = TR_UPTIME;   s_p.value[5] = s_up;
-	s_p.label[6] = TR_VERSION;  s_p.value[6] = version();
-	s_p.label[7] = TR_BUILD;    s_p.value[7] = VERSION_Build();
+	s_p.label[6] = TR_VERSION;
+	s_p.label[7] = TR_BUILD;
+	version();
 	/* the radio kind is on the ABOUT screen this opens from; here how this run started (driver/crash.h) */
 	s_p.label[8] = TR_START;    s_p.value[8] = CRASH_Safe() ? TR_SAFE_START : CRASH_Restarted() ? TR_AFTER_RESTART : TR_NORMAL;
 	s_p.hint = TR_EXIT_BACK_2;

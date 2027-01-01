@@ -20,6 +20,18 @@ const char *VERSION_Build(void) { return FW_BUILD; }
 #endif
 const char *VERSION_Show(void) { return FW_SHOW; }
 
+/* make YETI=...: the official version in one line and the Yeti name in the other, both whole */
+void VERSION_About(const char **version, const char **build)
+{
+#ifdef FW_YETI
+	*version = FW_VERSION;
+	*build = FW_SHOW;
+#else
+	*version = FW_SHOW;
+	*build = FW_BUILD;
+#endif
+}
+
 /* The app area's directory is mapped at MAP_XIP. Its app.bin entry retains the stock length after an update. */
 #define APP_LEN_ENTRY (*(const volatile uint32_t *)(MAP_XIP + 0x28u))
 #define APP_LEN_NRFB_V005 0x77D4Cu

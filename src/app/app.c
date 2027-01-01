@@ -3132,13 +3132,16 @@ bool gDebug = true;                      /* app/apps.h DEBUG_ON: only used in DE
  * debugging aids on and off (Sean, 2026-11-27); kept with the settings (our byte 19). */
 static void draw_about(void)
 {
+	const char *version, *build;
+
+	VERSION_About(&version, &build);
 	ST7735S_FillRect(0, 0, 128, 128, COLOR_BG);
 	UI_TitleBar(TR_ABOUT, 0);
 	UI_PrintString(FW_NAME, 22, 20, COLOR_ACCENT, COLOR_BG, 1);
 	UI_PrintString(TR_VERSION, 4, 38, COLOR_DIM, COLOR_BG, 1);
-	UI_PrintString(VERSION_Show(), 58, 38, COLOR_TEXT, COLOR_BG, 1);
+	UI_PrintString(version, 58, 38, COLOR_TEXT, COLOR_BG, 1);
 	UI_PrintString(TR_BUILD, 4, 52, COLOR_DIM, COLOR_BG, 1);
-	UI_PrintString(VERSION_Build(), 58, 52, COLOR_TEXT, COLOR_BG, 1);
+	UI_PrintString(build, 58, 52, COLOR_TEXT, COLOR_BG, 1);
 	UI_PrintString(TR_RADIO, 4, 66, COLOR_DIM, COLOR_BG, 1);
 	UI_PrintString(VERSION_Radio(), 4, 78, COLOR_TEXT, COLOR_BG, 1);
 #if DEBUGGING

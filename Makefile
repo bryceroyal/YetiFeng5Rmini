@@ -84,12 +84,13 @@ CFG_HEX := $(if $(CFG_BITS),$(shell v=0; for b in $(CFG_BITS); do v=$$((v*2+b));
 
 # The build id in MENU -> ABOUT: the git commit, "-dirty" with uncommitted changes, the switches' code. version.o is
 # always rebuilt.
-FW_BUILD := $(shell git describe --always --dirty --abbrev=7 2>/dev/null || echo dev)$(if $(CFG_HEX),-c$(CFG_HEX))
+# make YETI=22 (a test build) or YETI=270101 (a finished one, by its date): the official version and that name, 1.0.29b-Yeti22.
+FW_BUILD := $(if $(YETI),$(shell sed -n 's/^.define FW_VERSION "\(.*\)"/\1/p' src/app/version.h)-Yeti$(YETI),$(shell git describe --always --dirty --abbrev=7 2>/dev/null || echo dev))$(if $(CFG_HEX),-c$(CFG_HEX))
 $(BUILD)/src/app/version.o: CFLAGS += -DFW_BUILD='"$(FW_BUILD)"'
 # what the screens show (app/version.c): v1.0.21 or v1.0.21-web as 1.0.21; a commit (v1.0.20-3-g1ed9e7e, 1ed9e7e-web) as 1ed9e7e
 FW_PARTS = $(subst -, ,$(FW_BUILD))
 FW_SHOW = $(patsubst v%,%,$(if $(filter g%,$(FW_PARTS)),$(patsubst g%,%,$(lastword $(filter g%,$(FW_PARTS)))),$(firstword $(FW_PARTS))))
-$(BUILD)/src/app/version.o: CFLAGS += -DFW_SHOW='"$(FW_SHOW)"'
+$(BUILD)/src/app/version.o: CFLAGS += -DFW_SHOW='"$(if $(YETI),Yeti$(YETI),$(FW_SHOW))"' $(if $(YETI),-DFW_YETI)
 
 # The system's files where size matters more than speed: a whole system has to fit the patch stage (tools/mkpatch.py)
 SMALL := $(addprefix $(BUILD)/src/,app/app.o app/version.o app/updater.o app/monitor.o app/remset.o app/program.o app/keytest.o \
